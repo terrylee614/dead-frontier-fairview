@@ -145,13 +145,13 @@ window.DF_UI = {
     if (g.zoneData.isOutpost) {
       aggLbl.textContent = "SAFE 安全";
       aggLbl.style.color = "#4cc9f0";
-    } else if (aggro < 28) {
+    } else if (aggro < 30) {
       aggLbl.textContent = `CALM 安靜 (${aggro}%)`;
       aggLbl.style.color = "#52b788";
-    } else if (aggro < 58) {
+    } else if (aggro < 62) {
       aggLbl.textContent = `ALERT 警戒 (${aggro}%)`;
       aggLbl.style.color = "#f9c74f";
-    } else if (aggro < 80) {
+    } else if (aggro < 88) {
       aggLbl.textContent = `SWARM 屍群 (${aggro}%)`;
       aggLbl.style.color = "#f8961e";
     } else {
@@ -180,10 +180,27 @@ window.DF_UI = {
     document.getElementById("bar-sta").style.width = `${(p.stamina / Math.max(1, p.maxStamina)) * 100}%`;
     document.getElementById("val-sta").textContent = `${Math.round(p.stamina)}`;
 
-    document.getElementById("bar-food").style.width = `${p.nourishment}%`;
-    document.getElementById("val-food").textContent = `${p.nourishment}%`;
+    const foodPct = Math.max(0, Math.min(100, Math.round(p.nourishment)));
+    const foodBar = document.getElementById("bar-food");
+    foodBar.style.width = `${foodPct}%`;
+    foodBar.className = `df2008-vbar-fill food ${foodPct >= 75 ? "good" : foodPct < 20 ? "hungry" : ""}`.trim();
+    document.getElementById("val-food").textContent = `${foodPct}%`;
+    const foodState = document.getElementById("val-food-state");
+    if (foodState) {
+      if (foodPct >= 75) {
+        foodState.textContent = "飽足 +25%";
+        foodState.className = "food-state good";
+      } else if (foodPct < 20) {
+        foodState.textContent = "飢餓!";
+        foodState.className = "food-state hungry";
+      } else {
+        foodState.textContent = "正常";
+        foodState.className = "food-state mid";
+      }
+    }
 
-    document.getElementById("bar-xp").style.width = `${(p.xp / Math.max(1, p.xpNext)) * 100}%`;
+    const xpPct = Math.min(100, (p.xp / Math.max(1, p.xpNext)) * 100);
+    document.getElementById("bar-xp").style.width = `${xpPct}%`;
     document.getElementById("val-xp").textContent = `${p.xp}/${p.xpNext}`;
 
     const statDot = document.getElementById("hud-stat-dot");
@@ -826,14 +843,14 @@ window.DF_UI = {
     row.innerHTML = `<span class="ev-time">${hh}:${mm}:${ss}</span>${safe}`;
     list.appendChild(row);
 
-    // Keep strictly the latest 20 messages!
-    while (list.children.length > 20) {
+    // Keep strictly the latest 15 key messages!
+    while (list.children.length > 15) {
       list.removeChild(list.firstChild);
     }
     list.scrollTop = list.scrollHeight;
 
     const cnt = document.getElementById("eventbox-count");
-    if (cnt) cnt.textContent = `${list.children.length} / 20`;
+    if (cnt) cnt.textContent = `${list.children.length} / 15`;
   },
 
   addRadioLog(sender, text, isSystem = false) {

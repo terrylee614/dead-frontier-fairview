@@ -45,25 +45,42 @@
         </div>
         <div class="df2008-substats">
           <div>STA <span id="val-sta">100</span></div>
-          <div>FOOD <span id="val-food">95%</span></div>
           <div class="cash-line">$<span id="hud-cash">160</span></div>
           <div class="lv-line"><span id="hud-player-class">Lv.1</span></div>
         </div>
       </div>
     </div>
 
-    <!-- Subtle 1 / 2 / 3 Weapon Slot Switcher + Hidden Progress Bars for Compatibility -->
+    <!-- Subtle 1 / 2 / 3 Weapon Slot Switcher -->
     <div id="hud-weapons" class="df2008-slots"></div>
+
+    <!-- Compact HP / Armour / Stamina Microbars -->
     <div class="df2008-microbars">
-      <div class="mbar"><div id="bar-hp" class="mfill hp"></div></div>
-      <div class="mbar"><div id="bar-armor" class="mfill arm"></div></div>
-      <div class="mbar"><div id="bar-sta" class="mfill sta"></div></div>
-      <div class="mbar"><div id="bar-food" class="mfill food"></div></div>
-      <div class="mbar"><div id="bar-xp" class="mfill xp"></div></div>
+      <div class="mbar" title="生命值 HP"><div id="bar-hp" class="mfill hp"></div></div>
+      <div class="mbar" title="護甲耐久 Armour"><div id="bar-armor" class="mfill arm"></div></div>
+      <div class="mbar" title="體力 Stamina"><div id="bar-sta" class="mfill sta"></div></div>
     </div>
+
+    <!-- Dedicated Hunger (Nourishment) & Experience Progress Bars -->
+    <div class="df2008-vital-bars">
+      <div class="df2008-vbar-row" title="飽食度 ≥75% 獲得 125% 經驗加成；<20% 進入飢餓狀態 (65% 經驗)">
+        <div class="df2008-vbar-meta">
+          <span class="vbar-lbl">🍗 飽食</span>
+          <span class="vbar-val"><span id="val-food">95%</span> <span id="val-food-state" class="food-state good">飽足</span></span>
+        </div>
+        <div class="df2008-vbar-track"><div id="bar-food" class="df2008-vbar-fill food"></div></div>
+      </div>
+      <div class="df2008-vbar-row" title="升級經驗值進度">
+        <div class="df2008-vbar-meta">
+          <span class="vbar-lbl">⭐ XP</span>
+          <span id="val-xp" class="vbar-val">0/150</span>
+        </div>
+        <div class="df2008-vbar-track"><div id="bar-xp" class="df2008-vbar-fill xp"></div></div>
+      </div>
+    </div>
+
     <span id="hud-player-name" class="hidden"></span>
     <span id="hud-bank" class="hidden"></span>
-    <span id="val-xp" class="hidden"></span>
   </section>
 
   <!-- Compact Dark Horror Top-Right Strip (Zone, Aggro, Outpost & Hitbox Controls) -->
@@ -74,7 +91,7 @@
       <span id="hud-loot-rem" class="zone-badge" style="color:#c99b42">📦 安全區</span>
     </div>
 
-    <div class="tr-aggro" title="開槍噪音會推高 Aggro 引爆屍潮與 Boss；近戰武器幾乎零噪音！">
+    <div class="tr-aggro" title="持續開槍噪音會推高 Aggro，超過紅線時有機會引爆屍潮；近戰武器幾乎零噪音！">
       <span id="hud-aggro-label" class="aggro-status">CALM</span>
       <div class="aggro-bar-track"><div id="hud-aggro-fill" class="aggro-bar-fill"></div></div>
     </div>
@@ -100,11 +117,11 @@
     <canvas id="minimap-canvas" width="124" height="124"></canvas>
   </aside>
 
-  <!-- Right-Side 20-Message Survival & Loot Event Box -->
+  <!-- Compact Right-Side Key Survival & Loot Event Box -->
   <aside class="hud-eventbox-card">
     <div class="eventbox-header">
       <span>🩸 戰況與物資紀錄</span>
-      <span id="eventbox-count" class="roster-pill">0 / 20</span>
+      <span id="eventbox-count" class="roster-pill">0 / 15</span>
     </div>
     <div id="event-log-list" class="event-log-list"></div>
   </aside>

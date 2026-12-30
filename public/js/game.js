@@ -222,7 +222,6 @@ class DeadFrontierGame {
       window.DF_UI.openCharacterCreator();
     } else {
       window.DF_UI.addRadioLog("OUTPOST", `歡迎返嚟 Nastya's Holdout，${this.player.name}！`, true);
-      window.DF_UI.logEvent(`進入安全區 Nastya's Holdout [0,0]，準備好彈藥即可踏上大馬路搜刮。`, "loot");
     }
 
     this.lastTime = performance.now();
@@ -385,9 +384,6 @@ class DeadFrontierGame {
         seenZ.add(z.id);
         const ex = this.serverZombies.get(z.id);
         if (ex) {
-          if (ex.t === "t_zombie" && z.t === "crimson_head") {
-            window.DF_UI.logEvent(`⚡ 警告：普通喪屍受創後產生二次 V-ACT 突變，化為狂暴喪屍！`, "horde");
-          }
           ex.t = z.t;
           ex.tx = z.x;
           ex.ty = z.y;
@@ -464,10 +460,10 @@ class DeadFrontierGame {
         if (headshot) this.player.headshots = (this.player.headshots || 0) + 1;
         if (msg.isBoss) this.player.bossKills += 1;
         const zdef = window.DF_DATA.ZOMBIES[ztype] || window.DF_DATA.ZOMBIES.t_zombie;
-        if (msg.isBoss || ztype !== "t_zombie" || headshot) {
+        if (msg.isBoss) {
           window.DF_UI.logEvent(
-            `${headshot ? "💀 爆頭擊殺" : "🩸 擊殺"}【${zdef.name}】(+${xpShare} XP${msg.cash > 0 ? `, +$${msg.cash}` : ""})`,
-            msg.isBoss ? "rare" : "combat"
+            `☠️ 擊殺高危 BOSS【${zdef.name}】(+${xpShare} XP${msg.cash > 0 ? `, +$${msg.cash}` : ""})`,
+            "rare"
           );
         }
         if (msg.cash > 0) {
@@ -529,6 +525,7 @@ class DeadFrontierGame {
     net.on("boss_alert", (msg) => {
       window.DF_AUDIO.playBossSiren();
       this.cameraShake = 18;
+      if (msg.bossId) this.announcedSpecials.add(msg.bossId);
       window.DF_UI.showBossBanner(`⚠️ 警告：特級變異首領 ${msg.bossName} 已闖入街區！瞄準頭部或弱點射擊！`);
       window.DF_UI.addRadioLog("WARNING", `街區 [${msg.zone}] 偵測到特級變異體 ${msg.bossName}！`, true);
       window.DF_UI.logEvent(`☠️ 高危 BOSS【${msg.bossName}】已闖入本街區！`, "horde");
@@ -636,7 +633,6 @@ class DeadFrontierGame {
     if (this.zoneData.isOutpost) {
       this.aggro = 0;
       window.DF_UI.toast("🛡️ 已返回安全區 Nastya's Holdout！", "success");
-      window.DF_UI.logEvent("🛡️ 安全返回 Nastya's Holdout [0,0]。", "loot");
     } else {
       const info = window.DF_DATA.getZoneDangerInfo(this.gx, this.gy);
       const hasGun = this.zoneData.buildings.some((b) => b.type === "gunshop");
@@ -647,9 +643,8 @@ class DeadFrontierGame {
           : `進入 ${info.label}（本區店鋪：${shopNames}）`,
         hasGun ? "success" : "info"
       );
-      window.DF_UI.logEvent(`🏙️ 踏入 [${this.gx},${this.gy}] 大街：${shopNames}`, hasGun ? "rare" : "combat");
       if (hasGun) {
-        window.DF_UI.logEvent(`★ 本街區發現稀有【BULLSEYE 武器店】，快入內搜刮軍火！`, "rare");
+        window.DF_UI.logEvent(`★ 街區 [${this.gx},${this.gy}] 發現稀有【BULLSEYE 武器店】！`, "rare");
       }
       if (!window.DF_NET.connected) {
         this._spawnOfflineZombies();
@@ -729,7 +724,11 @@ class DeadFrontierGame {
       this.hungerTimer += dt;
       if (this.hungerTimer >= 9.0) {
         this.hungerTimer = 0;
+        const prevNourish = this.player.nourishment;
         this.player.nourishment = Math.max(0, this.player.nourishment - 1);
+        if (prevNourish >= 20 && this.player.nourishment < 20) {
+          window.DF_UI.logEvent("⚠️ 肚餓程度過高！經驗值獲取下降，請按 F 進食！", "special");
+        }
       }
     }
 
@@ -1113,13 +1112,9 @@ class DeadFrontierGame {
       if (part.side === "L" && !z.severedL && (finalDmg >= 22 || Math.random() < 0.65)) {
         z.severedL = true;
         this._spawnSeveredLimbGib(hitX, hitY, bullet.angle, z.t);
-        const zdef = window.DF_DATA.ZOMBIES[z.t] || window.DF_DATA.ZOMBIES.t_zombie;
-        window.DF_UI.logEvent(`🦵 射斷咗【${zdef.name}】手臂，令其流血致殘減速！`, "combat");
       } else if (part.side === "R" && !z.severedR && (finalDmg >= 22 || Math.random() < 0.65)) {
         z.severedR = true;
         this._spawnSeveredLimbGib(hitX, hitY, bullet.angle, z.t);
-        const zdef = window.DF_DATA.ZOMBIES[z.t] || window.DF_DATA.ZOMBIES.t_zombie;
-        window.DF_UI.logEvent(`🦵 射斷咗【${zdef.name}】手臂，令其流血致殘減速！`, "combat");
       }
     }
 
@@ -1465,7 +1460,8 @@ class DeadFrontierGame {
     window.DF_AUDIO.playShot(wdef.id);
 
     if (!window.DF_NET.connected) {
-      this.aggro = Math.min(100, this.aggro + wdef.noise);
+      const effectiveNoise = this.aggro >= 65 ? wdef.noise * 0.65 : wdef.noise;
+      this.aggro = Math.min(100, this.aggro + effectiveNoise);
     }
     window.DF_NET.send({
       type: "shoot",
@@ -1688,8 +1684,12 @@ class DeadFrontierGame {
       if (adef) {
         const absorbed = Math.round(rawDmg * adef.absorb);
         const actualAbsorb = Math.min(armor.durability, absorbed);
+        const prevDur = armor.durability;
         armor.durability -= actualAbsorb;
         hpLoss = Math.max(2, rawDmg - actualAbsorb);
+        if (prevDur > 0 && armor.durability <= 0) {
+          window.DF_UI.logEvent("🛡️ 警告：身上護甲已完全破損！請回 Outpost 維修！", "special");
+        }
       }
     }
 
@@ -1707,6 +1707,7 @@ class DeadFrontierGame {
       this.savePlayer();
       this.enterZone(0, 0, 800, 820);
       window.DF_UI.toast(`💀 你喺廢墟重傷倒地！救援隊將你救返 Outpost（損失隨身現金 $${lostCash}）`, "error");
+      window.DF_UI.logEvent(`💀 重傷倒地並被救返安全區（損失現金 $${lostCash}）`, "horde");
     }
     window.DF_UI.updateHUD();
   }
@@ -1725,6 +1726,7 @@ class DeadFrontierGame {
       this._recalcDerivedStats(true);
       window.DF_AUDIO.playLoot();
       window.DF_UI.toast(`🎉 升上 Level ${this.player.level}！獲得 +5 屬性點可於角色介面分配！`, "success");
+      window.DF_UI.logEvent(`🎉 升上 Level ${this.player.level}！獲得 +5 屬性點可分配。`, "rare");
     }
     this.savePlayer();
   }
@@ -1866,17 +1868,22 @@ class DeadFrontierGame {
       this.player.cash += reward.amount;
       this.addFloatingText(this.player.x, this.player.y - 30, `搜刮到 $${reward.amount}!`, "#52b788", true);
       window.DF_UI.toast(`💵 搜刮獲得現金 $${reward.amount}`, "success");
-      window.DF_UI.logEvent(`💵 於 ${shopTag}搜刮到現金 $${reward.amount}`, "loot");
+      if (reward.amount >= 120) {
+        window.DF_UI.logEvent(`💵 於 ${shopTag}發現大額現金 $${reward.amount}`, "loot");
+      }
     } else if (reward.item) {
       const def = window.DF_DATA.getItemDef(reward.item.itemId);
       const isRare = reward.item.rarity === "rare" || reward.item.rarity === "epic";
+      const isGear = def && (def.category === "weapon" || def.category === "armor");
       if (def && def.stackable) {
         const existing = this.player.backpack.find((b) => b.itemId === reward.item.itemId);
         if (existing) {
           existing.qty += reward.item.qty;
           this.addFloatingText(this.player.x, this.player.y - 30, `+${reward.item.name} x${reward.item.qty}`, "#ffe082", true);
           window.DF_UI.toast(`🎒 搜刮獲得：${reward.item.name} x${reward.item.qty}`, "success");
-          window.DF_UI.logEvent(`🎒 於 ${shopTag}執到：${reward.item.name} x${reward.item.qty}`, "loot");
+          if (isRare) {
+            window.DF_UI.logEvent(`★ 於 ${shopTag}執到稀有物資：${reward.item.name} x${reward.item.qty}`, "rare");
+          }
           this.savePlayer();
           window.DF_UI.refreshAll();
           return;
@@ -1890,10 +1897,12 @@ class DeadFrontierGame {
       this.player.backpack.push(reward.item);
       this.addFloatingText(this.player.x, this.player.y - 30, `獲得 ${reward.item.name}!`, "#ffd166", true);
       window.DF_UI.toast(`🎒 搜刮獲得：${reward.item.name}`, "success");
-      window.DF_UI.logEvent(
-        `${isRare ? "★ 稀有發現！" : "🎒 "}於 ${shopTag}執到：${reward.item.name}`,
-        isRare ? "rare" : "loot"
-      );
+      if (isRare || isGear) {
+        window.DF_UI.logEvent(
+          `${isRare ? "★ 稀有發現！" : "🎒 "}於 ${shopTag}執到：${reward.item.name}`,
+          isRare ? "rare" : "loot"
+        );
+      }
     }
     this.savePlayer();
     window.DF_UI.refreshAll();
@@ -1914,7 +1923,6 @@ class DeadFrontierGame {
             this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
             window.DF_AUDIO.playLoot();
             this.addFloatingText(pk.x, pk.y - 16, `+${heal} Health`, "#cc1414", true);
-            window.DF_UI.logEvent(`✚ 執到地面急救品：Health (+${heal} 生命值)`, "loot");
             this.savePlayer();
           }
         } else if (pk.kind === "ammo") {
@@ -1933,7 +1941,6 @@ class DeadFrontierGame {
           }
           window.DF_AUDIO.playReload();
           this.addFloatingText(pk.x, pk.y - 16, `+${qty} Ammunition`, "#d4a373", true);
-          window.DF_UI.logEvent(`🔸 執到地面彈藥：${window.DF_DATA.ITEMS[ammoId].name} x${qty}`, "loot");
           this.savePlayer();
         }
       }
@@ -1959,55 +1966,27 @@ class DeadFrontierGame {
 
     if (prev && prev.remaining > 0 && remaining === 0) {
       window.DF_UI.toast("📦 此街區所有商店物資已徹底搜空！請沿大馬路推進其他未知街區！", "warn");
-      window.DF_UI.logEvent(`📦 街區 [${this.zoneData.key}] 所有鋪頭物資已搜空，請沿大馬路推進！`, "rare");
+      window.DF_UI.logEvent(`📦 街區 [${this.zoneData.key}] 物資已搜空，請沿大馬路推進！`, "rare");
     }
   }
 
   _scanZombieThreatsForEventLog(zombies) {
-    const now = performance.now();
-
-    // 1. Aggro Horde stage transitions
-    const stage = this.aggro >= 80 ? 3 : this.aggro >= 58 ? 2 : 0;
-    if (stage > this.lastAggroStage) {
-      if (stage === 2) {
-        window.DF_UI.logEvent(`⚠️ 槍聲引來街區大量喪屍聚集！(Aggro ${Math.round(this.aggro)}%)`, "special");
-      } else if (stage === 3) {
-        window.DF_UI.logEvent(`🩸 屍潮大爆發！四面八方湧出大量狂奔感染者！`, "horde");
-      }
+    // 1. Only report full HORDE outbreaks (not routine/moderate aggro fluctuations)
+    const stage = this.aggro >= 88 ? 3 : 0;
+    if (stage === 3 && this.lastAggroStage < 3) {
+      window.DF_UI.logEvent(`🩸 屍潮大爆發！四面八方湧出大量狂奔感染者！`, "horde");
     }
     this.lastAggroStage = stage;
 
-    // 2. Nearby zombie crowd density warning + Special Zombie / Dog Pack sightings!
-    let nearbyCount = 0;
+    // 2. Only report high-danger BOSS sightings (skip ordinary special monster appearances)
     for (const z of zombies) {
+      if (!z.b || this.announcedSpecials.has(z.id)) continue;
       const d = Math.hypot(z.x - this.player.x, z.y - this.player.y);
-      if (d < 460) nearbyCount++;
-
-      if (d < 500 && z.t !== "t_zombie" && !this.announcedSpecials.has(z.id)) {
+      if (d < 540) {
         this.announcedSpecials.add(z.id);
-        if (z.t === "cerberus") {
-          if (!this.announcedSpecials.has("pack_cerberus")) {
-            this.announcedSpecials.add("pack_cerberus");
-            window.DF_UI.logEvent(`🐕 警覺：大馬路出現【喪屍犬／地獄犬群】高速突襲！`, "horde");
-          }
-        } else if (z.t === "crimson_head") {
-          window.DF_UI.logEvent(`☣️ 發現強化個體【狂暴變異喪屍 V-ACT】高速逼近！`, "special");
-        } else if (z.t === "c_zombie") {
-          window.DF_UI.logEvent(`🧪 發現【C病毒腐化噴酸屍】——小心遠程胃酸噴射！`, "special");
-        } else if (z.t === "whopper") {
-          window.DF_UI.logEvent(`🥩 沉重腳步：發現耐打巨屍【Whopper 龐然大物】！`, "special");
-        } else if (z.t === "bloodshot") {
-          window.DF_UI.logEvent(`🩸 發現【Bloodshot 充血突變體】——受創後會突變飛撲！`, "special");
-        } else if (z.b) {
-          const zdef = window.DF_DATA.ZOMBIES[z.t] || { name: "高危 BOSS" };
-          window.DF_UI.logEvent(`☠️ 目擊高危 BOSS【${zdef.name}】！`, "horde");
-        }
+        const zdef = window.DF_DATA.ZOMBIES[z.t] || { name: "高危 BOSS" };
+        window.DF_UI.logEvent(`☠️ 目擊高危 BOSS【${zdef.name}】！`, "horde");
       }
-    }
-
-    if (nearbyCount >= 8 && now - this.lastHordeWarnAt > 15000) {
-      this.lastHordeWarnAt = now;
-      window.DF_UI.logEvent(`⚠️ 周圍出現大量喪屍包圍（附近偵測到 ${nearbyCount} 隻喪屍）！`, "horde");
     }
   }
 
@@ -2165,7 +2144,7 @@ class DeadFrontierGame {
   }
 
   _updateOfflineZombies(dt) {
-    this.aggro = Math.max(5, this.aggro - 2.0 * dt);
+    this.aggro = Math.max(4, this.aggro - 3.0 * dt);
     for (const z of this.localZombies) {
       if (z.atkCd > 0) z.atkCd -= dt;
       if (z.hitFlash > 0) z.hitFlash = Math.max(0, z.hitFlash - dt);

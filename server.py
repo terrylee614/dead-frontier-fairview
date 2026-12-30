@@ -486,7 +486,7 @@ class ZoneRoom:
 
     def _spawn_zombie(self, ztype: str = None, edge: bool = False, pos=None):
         if ztype is None:
-            ztype = self._pick_zombie_type(self.aggro >= 60)
+            ztype = self._pick_zombie_type(self.aggro >= 82)
         zdef = ZOMBIE_TYPES[ztype]
 
         if pos:
@@ -554,7 +554,9 @@ class ZoneRoom:
     def add_noise(self, amount: float, x: float, y: float):
         if self.layout["isOutpost"]:
             return
-        self.aggro = min(100.0, self.aggro + amount)
+        # Dampen noise buildup at high aggro so hordes require sustained heavy combat
+        effective = amount * 0.65 if self.aggro >= 65.0 else amount
+        self.aggro = min(100.0, self.aggro + effective)
         self.noise_x = x
         self.noise_y = y
 
@@ -563,31 +565,31 @@ class ZoneRoom:
             return
 
         now = time.time()
-        # Natural aggro decay (slower when high horde spike)
-        decay = 2.2 if self.aggro < 75 else 1.3
+        # Natural aggro decay (faster cool-down between skirmishes)
+        decay = 3.2 if self.aggro < 82 else 2.2
         self.aggro = max(4.0, self.aggro - decay * dt)
 
         # Target zombie population scales with Danger Tier + Aggro + Co-op player count
         coop_bonus = (len(players_in_zone) - 1) * 5
-        aggro_bonus = int((self.aggro / 100.0) * 22)
-        max_zombies = min(48, 11 + self.tier * 2 + aggro_bonus + coop_bonus)
+        aggro_bonus = int((self.aggro / 100.0) * 16)
+        max_zombies = min(40, 10 + self.tier * 2 + aggro_bonus + coop_bonus)
 
-        spawn_interval = max(0.45, 2.4 - (self.aggro / 100.0) * 1.8)
+        spawn_interval = max(0.85, 3.0 - (self.aggro / 100.0) * 1.9)
         if now - self.last_spawn_check >= spawn_interval:
             self.last_spawn_check = now
             if len(self.zombies) < max_zombies:
-                # Occasional pack rush of 3 Cerberus Hellhounds on dog-pack streets!
-                if self.has_dog_pack and random.random() < 0.16 and len(self.zombies) + 3 <= max_zombies:
+                # Occasional pack rush of 3 Cerberus Hellhounds on dog-pack streets
+                if self.has_dog_pack and random.random() < 0.07 and len(self.zombies) + 3 <= max_zombies:
                     for _ in range(3):
                         self._spawn_zombie(ztype="cerberus", edge=True)
                 else:
                     self._spawn_zombie(edge=True)
 
-            # High-danger Tyrant / Nemesis Boss spawn check!
+            # High-danger Tyrant / Nemesis Boss spawn check (rarer, longer cooldown)
             has_boss = any(z["isBoss"] for z in self.zombies.values())
-            if not has_boss and (now - self.boss_spawned_at > 75.0):
-                if (self.tier >= 3 and self.aggro >= 80 and random.random() < 0.24) or (
-                    self.tier >= 5 and self.aggro >= 52 and random.random() < 0.20
+            if not has_boss and (now - self.boss_spawned_at > 150.0):
+                if (self.tier >= 3 and self.aggro >= 88 and random.random() < 0.06) or (
+                    self.tier >= 5 and self.aggro >= 68 and random.random() < 0.05
                 ):
                     btype = "boss_nemesis" if self.tier >= 5 and random.random() < 0.55 else "boss_tyrant"
                     boss = self._spawn_zombie(ztype=btype, edge=True)
@@ -600,7 +602,7 @@ class ZoneRoom:
                     })
 
         walls = self.layout["walls"]
-        detect_range = 300.0 + (self.aggro / 100.0) * 750.0
+        detect_range = 300.0 + (self.aggro / 100.0) * 680.0
 
         for z in list(self.zombies.values()):
             if z["attackCd"] > 0:
@@ -624,8 +626,8 @@ class ZoneRoom:
 
             base_spd = z["speed"] * (1.68 if z.get("mutated") else 1.0)
             speed = base_spd * (0.62 if z.get("crippled") else 1.0)
-            if self.aggro >= 70:
-                speed *= 1.18  # Horde frenzy!
+            if self.aggro >= 85:
+                speed *= 1.15  # Horde frenzy!
 
             # Decay knockback velocity
             z["vx"] *= math.exp(-8.5 * dt)
@@ -966,7 +968,7 @@ class GameServer:
             bid = str(msg.get("barrelId", ""))
             if bid and bid not in room.exploded_barrels:
                 room.exploded_barrels.add(bid)
-                room.add_noise(28.0, float(msg.get("x", client.x)), float(msg.get("y", client.y)))
+                room.add_noise(18.0, float(msg.get("x", client.x)), float(msg.get("y", client.y)))
                 self.broadcast_zone(client.zone, {
                     "type": "barrel_exploded",
                     "barrelId": bid,
