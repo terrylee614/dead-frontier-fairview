@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: dead-frontier-fairview
+    runtime: python
+    plan: free
+    buildCommand: ""
+    startCommand: python3 server.py
+    healthCheckPath: /api/health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: DB_PATH
+        value: /tmp/fairview.db

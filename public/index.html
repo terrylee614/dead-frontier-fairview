@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DEAD FRONTIER: FAIRVIEW HOLDOUT — Classic 2008 Horror Edition</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <!-- Pure 90° Classic DF1 Horror Viewport -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Boss Spawn Horror Alert Banner -->
+  <div id="boss-banner" class="boss-banner hidden"></div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- ==================================================================== -->
+  <!-- CLASSIC 2008 DEAD FRONTIER TOP-LEFT BLACK HUD BOX (Weapon & Armour)  -->
+  <!-- ==================================================================== -->
+  <section class="df2008-hud-box">
+    <div class="df2008-cols">
+      <!-- Left Column: Weapon, Red Cross HP, Side-Profile Gun, Name & Ammo -->
+      <div class="df2008-col-wpn">
+        <div class="df2008-hdr">Weapon</div>
+        <div class="df2008-hp-row">
+          <span class="df2008-cross">✚</span>
+          <span id="val-hp" class="df2008-num">100</span>
+        </div>
+        <canvas id="hud-wpn-canvas" width="132" height="58"></canvas>
+        <div id="hud-wpn-name" class="df2008-wpn-name">Steyr TMP</div>
+        <div id="hud-wpn-ammo" class="df2008-wpn-ammo">18 | 72</div>
+      </div>
+
+      <!-- Right Column: Armour, Vest Icon, Durability & Percentage -->
+      <div class="df2008-col-arm">
+        <div class="df2008-hdr">Armour</div>
+        <div class="df2008-arm-row">
+          <div id="hud-vest-icon" class="df2008-vest" title="裝備護甲耐久度">🦺</div>
+          <div class="df2008-arm-nums">
+            <div id="val-armor" class="df2008-num">120</div>
+            <div id="val-armor-pct" class="df2008-pct">100%</div>
+          </div>
+        </div>
+        <div class="df2008-substats">
+          <div>STA <span id="val-sta">100</span></div>
+          <div>FOOD <span id="val-food">95%</span></div>
+          <div class="cash-line">$<span id="hud-cash">160</span></div>
+          <div class="lv-line"><span id="hud-player-class">Lv.1</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Subtle 1 / 2 / 3 Weapon Slot Switcher + Hidden Progress Bars for Compatibility -->
+    <div id="hud-weapons" class="df2008-slots"></div>
+    <div class="df2008-microbars">
+      <div class="mbar"><div id="bar-hp" class="mfill hp"></div></div>
+      <div class="mbar"><div id="bar-armor" class="mfill arm"></div></div>
+      <div class="mbar"><div id="bar-sta" class="mfill sta"></div></div>
+      <div class="mbar"><div id="bar-food" class="mfill food"></div></div>
+      <div class="mbar"><div id="bar-xp" class="mfill xp"></div></div>
+    </div>
+    <span id="hud-player-name" class="hidden"></span>
+    <span id="hud-bank" class="hidden"></span>
+    <span id="val-xp" class="hidden"></span>
+  </section>
+
+  <!-- Compact Dark Horror Top-Right Strip (Zone, Aggro, Outpost & Hitbox Controls) -->
+  <header class="hud-topright-bar">
+    <div class="tr-zone">
+      <span id="hud-zone-name" class="zone-name">NASTYA'S HOLDOUT</span>
+      <span id="hud-zone-badge" class="zone-badge">SAFE</span>
+      <span id="hud-loot-rem" class="zone-badge" style="color:#c99b42">📦 安全區</span>
+    </div>
+
+    <div class="tr-aggro" title="開槍噪音會推高 Aggro 引爆屍潮與 Boss；近戰武器幾乎零噪音！">
+      <span id="hud-aggro-label" class="aggro-status">CALM</span>
+      <div class="aggro-bar-track"><div id="hud-aggro-fill" class="aggro-bar-fill"></div></div>
+    </div>
+
+    <nav class="top-actions">
+      <button id="btn-deploy-quick" class="hud-btn btn-deploy" onclick="DF_UI.quickDeployOrInfo()">🚪 進入公寓街區 [1,0]</button>
+      <button class="hud-btn" onclick="DF_UI.togglePanel('inventory')">🎒 背包 <kbd>I</kbd></button>
+      <button class="hud-btn" onclick="DF_UI.togglePanel('market')">📈 市場</button>
+      <button class="hud-btn" onclick="DF_UI.togglePanel('services')">🏥 服務</button>
+      <button class="hud-btn" onclick="DF_UI.togglePanel('stats')">
+        ⭐ 屬性 <span id="hud-stat-dot" class="stat-badge hidden">!</span>
+      </button>
+      <button class="hud-btn" onclick="DF_UI.togglePanel('map')">🗺️ <kbd>M</kbd></button>
+      <button id="btn-hitbox" class="hud-btn" onclick="DF_GAME.toggleHitboxDebug()" title="切換部位 Hitbox 與傢俬物理碰撞箱 [H]">🎯 Hitbox <kbd>H</kbd></button>
+      <button id="btn-ai-bot" class="hud-btn" onclick="DF_GAME.toggleSquadBot()">🤖 隊友</button>
+      <button id="btn-mute" class="hud-btn" onclick="DF_UI.toggleMute()">🔊</button>
+      <div id="net-badge" class="net-badge offline">⚪ LOCAL</div>
+    </nav>
+  </header>
+
+  <!-- Compact Radar Mini-Map -->
+  <aside class="hud-minimap-card">
+    <canvas id="minimap-canvas" width="124" height="124"></canvas>
+  </aside>
+
+  <!-- Right-Side 20-Message Survival & Loot Event Box -->
+  <aside class="hud-eventbox-card">
+    <div class="eventbox-header">
+      <span>🩸 戰況與物資紀錄</span>
+      <span id="eventbox-count" class="roster-pill">0 / 20</span>
+    </div>
+    <div id="event-log-list" class="event-log-list"></div>
+  </aside>
+
+  <!-- Subtle Bottom-Left Controls Hint -->
+  <div class="controls-footer">
+    <kbd>WASD</kbd> 移動 · <kbd>Shift</kbd> 衝刺 · <kbd>Space</kbd> 翻滾 · <kbd>左鍵</kbd> 射擊 · <kbd>1-3</kbd> 切槍 · <kbd>R</kbd> 換彈 · <kbd>E</kbd> 搜刮 · <kbd>Q/F</kbd> 補血/進食 · <kbd>H</kbd> Hitbox物理視圖
+  </div>
+
+  <!-- Bottom-Right Multiplayer Radio -->
+  <aside class="hud-radio-card">
+    <div class="radio-header">
+      <span>📻 FAIRVIEW RADIO</span>
+      <span id="roster-count" class="roster-pill">1 在線</span>
+    </div>
+    <div id="radio-log" class="radio-log"></div>
+    <form id="radio-form" class="radio-form" autocomplete="off">
+      <input id="radio-input" type="text" maxlength="140" placeholder="輸入無線電訊息..." />
+      <button type="submit">傳送</button>
+    </form>
+  </aside>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL OVERLAY: Outpost Hub (Inventory, Market, Services, Stats, Map) -->
+  <!-- ==================================================================== -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div class="modal-tabs">
+          <button class="mtab" data-tab="inventory" onclick="DF_UI.openOutpostTab('inventory')">🎒 背包與倉庫</button>
+          <button class="mtab" data-tab="market" onclick="DF_UI.openOutpostTab('market')">📈 玩家交易市場</button>
+          <button class="mtab" data-tab="services" onclick="DF_UI.openOutpostTab('services')">🏥 Outpost 服務</button>
+          <button class="mtab" data-tab="stats" onclick="DF_UI.openOutpostTab('stats')">⭐ 角色與屬性升級</button>
+          <button class="mtab" data-tab="map" onclick="DF_UI.openOutpostTab('map')">🗺️ 城市街區地圖</button>
+        </div>
+        <button class="modal-close" onclick="DF_UI.closeAllModals()">✕ 關閉 <kbd>ESC</kbd></button>
+      </div>
+
+      <div class="modal-body">
+        <div id="panel-inventory" class="tab-panel hidden">
+          <div class="inv-layout">
+            <div class="inv-col">
+              <h3>已裝備武器與護甲</h3>
+              <div id="inv-equipped" class="equipped-list"></div>
+              <div class="inv-tip">提示：室內窄門與餐枱／床鋪皆為真實物理掩體，低矮傢俬可隔住喪屍越過射擊！</div>
+            </div>
+            <div class="inv-col">
+              <h3>隨身背包 (<span id="inv-bp-count">0</span> / 16 格)</h3>
+              <div id="inv-backpack" class="item-grid"></div>
+            </div>
+            <div class="inv-col">
+              <h3>Outpost 安全倉庫 (<span id="inv-st-count">0</span> / 32 格)</h3>
+              <div id="inv-storage-lock" class="outpost-lock-notice hidden">
+                ⚠️ 必須身處安全區 <b>Nastya's Holdout [0,0]</b> 先可以存取倉庫或出售物資。
+              </div>
+              <div id="inv-storage" class="item-grid"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="panel-market" class="tab-panel hidden">
+          <div class="market-toolbar">
+            <div class="market-filters">
+              <button class="fbtn active" data-cat="all" onclick="DF_UI.filterMarket('all')">全部</button>
+              <button class="fbtn" data-cat="weapon" onclick="DF_UI.filterMarket('weapon')">武器</button>
+              <button class="fbtn" data-cat="armor" onclick="DF_UI.filterMarket('armor')">護甲</button>
+              <button class="fbtn" data-cat="ammo" onclick="DF_UI.filterMarket('ammo')">彈藥</button>
+              <button class="fbtn" data-cat="medical" onclick="DF_UI.filterMarket('medical')">醫療</button>
+              <button class="fbtn" data-cat="food" onclick="DF_UI.filterMarket('food')">食物</button>
+              <button class="fbtn" data-cat="valuable" onclick="DF_UI.filterMarket('valuable')">貴重品</button>
+            </div>
+            <div class="market-wallet">
+              隨身現金：<strong>$<span id="mkt-cash">0</span></strong>
+              <span id="mkt-zone-note" class="warn-pill hidden">需返回 Outpost [0,0] 才可買賣</span>
+            </div>
+          </div>
+
+          <div class="market-split">
+            <div class="market-listings-wrap">
+              <h3>倖存者交易市場掛單（即時同步 SQLite）</h3>
+              <div id="market-list" class="market-table"></div>
+            </div>
+            <div class="market-sell-wrap">
+              <h3>上架我嘅背包物品</h3>
+              <p class="muted-sm">將廢墟搜刮返嚟嘅武器、彈藥或貴重品定價放上市場，其他玩家即可購買！</p>
+              <div id="market-sell-items" class="sell-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="panel-services" class="tab-panel hidden">
+          <div id="srv-lock-banner" class="outpost-lock-notice hidden">
+            ⚠️ 你目前身處危險廢墟街區！請由西／北面街道返回 <b>Nastya's Holdout [0,0]</b> 使用安全區服務。
+          </div>
+          <div class="services-grid" id="services-cards"></div>
+        </div>
+
+        <div id="panel-stats" class="tab-panel hidden">
+          <div class="stats-layout">
+            <div class="stats-profile-card" id="stats-profile-summary"></div>
+            <div class="stats-alloc-card">
+              <div class="alloc-hdr">
+                <h3>DF1 核心屬性配點</h3>
+                <span class="pts-pill">可用點數：<strong id="stats-avail-pts">0</strong></span>
+              </div>
+              <div id="stats-rows" class="stats-rows"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="panel-map" class="tab-panel hidden">
+          <div class="map-layout">
+            <div>
+              <h3>Fairview 廢墟城市 8×8 街區網格</h3>
+              <p class="muted-sm">越遠離左上角 Nastya's Holdout [0,0]，喪屍變異程度與稀有神裝掉落率越高！</p>
+              <div id="sector-grid" class="sector-grid"></div>
+            </div>
+            <div class="map-side-info">
+              <h3>在線倖存者名單 (Co-op)</h3>
+              <p class="muted-sm">同處一個街區座標 `[X,Y]` 嘅玩家會即時喺同一棟血腥公寓同場作戰！</p>
+              <div id="online-roster-list" class="roster-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- STARTER CHARACTER & PROFESSION SELECTION MODAL                       -->
+  <!-- ==================================================================== -->
+  <div id="creator-backdrop" class="modal-backdrop hidden">
+    <div class="creator-window">
+      <div class="creator-hdr">
+        <h2>DEAD FRONTIER // FAIRVIEW 2008</h2>
+        <p>創立倖存者檔案 — 軍人與警員開局即配備經典 <b>Steyr TMP</b> 衝鋒手槍</p>
+      </div>
+      <div class="creator-body">
+        <label class="field-lbl">倖存者呼號 (Callsign)</label>
+        <input id="creator-name" class="creator-input" type="text" maxlength="20" value="Survivor_HK" />
+
+        <label class="field-lbl">揀選起始職業 (Classic Professions)</label>
+        <div id="creator-prof-grid" class="prof-grid"></div>
+
+        <button class="btn-start-game" onclick="DF_UI.confirmCreateCharacter()">
+          進入 Fairview 開始求生 ➔
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/data.js"></script>
+  <script src="/js/textures.js"></script>
+  <script src="/js/characters.js"></script>
+  <script src="/js/physics.js"></script>
+  <script src="/js/audio.js"></script>
+  <script src="/js/net.js"></script>
+  <script src="/js/world.js"></script>
+  <script src="/js/renderer.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/game.js"></script>
+</body>
+</html>
