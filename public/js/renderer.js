@@ -96,96 +96,218 @@ class GameRenderer {
     ctx.save();
     ctx.translate(tlX, tlY);
 
-    if (zone.isOutpost) {
-      ctx.fillStyle = pats.asphalt;
-      ctx.fillRect(0, 0, W, W);
-      ctx.fillStyle = pats.outpost;
-      ctx.fillRect(250, 250, 1100, 1100);
-    } else {
-      // 1. Grimy Concrete Sidewalk Base across entire city block
-      ctx.fillStyle = pats.tile;
-      ctx.fillRect(0, 0, W, W);
-      ctx.fillStyle = "rgba(18, 17, 15, 0.55)";
-      ctx.fillRect(0, 0, W, W);
+    // 1. Grimy Concrete Sidewalk / Industrial Pavement Base across entire 1600x1600 block
+    ctx.fillStyle = pats.tile;
+    ctx.fillRect(0, 0, W, W);
+    ctx.fillStyle = "rgba(16, 15, 14, 0.58)";
+    ctx.fillRect(0, 0, W, W);
 
-      // 2. Wide 4-Lane Main Streets & Crossroads Asphalt (x: 595..1005, y: 595..1005)
-      ctx.fillStyle = pats.asphalt;
-      ctx.fillRect(595, 0, 410, W);
-      ctx.fillRect(0, 595, W, 410);
-
-      // Curb shadows & sidewalk borders flanking the 4-lane main road
-      ctx.strokeStyle = "rgba(0,0,0,0.75)";
-      ctx.lineWidth = 6;
-      ctx.strokeRect(595, 0, 410, W);
-      ctx.strokeRect(0, 595, W, 410);
-      ctx.strokeStyle = "#3a3834";
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(593, 0, 414, W);
-      ctx.strokeRect(0, 593, W, 414);
-
-      // Double-yellow center highway divider lines
-      ctx.strokeStyle = "rgba(175, 128, 36, 0.42)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(797, 30); ctx.lineTo(797, 560);
-      ctx.moveTo(803, 30); ctx.lineTo(803, 560);
-      ctx.moveTo(797, 1040); ctx.lineTo(797, W - 30);
-      ctx.moveTo(803, 1040); ctx.lineTo(803, W - 30);
-      ctx.moveTo(30, 797); ctx.lineTo(560, 797);
-      ctx.moveTo(30, 803); ctx.lineTo(560, 803);
-      ctx.moveTo(1040, 797); ctx.lineTo(W - 30, 797);
-      ctx.moveTo(1040, 803); ctx.lineTo(W - 30, 803);
-      ctx.stroke();
-
-      // Dashed white 4-lane dividers
-      ctx.strokeStyle = "rgba(195, 195, 190, 0.2)";
-      ctx.setLineDash([20, 22]);
-      ctx.beginPath();
-      [698, 902].forEach((lane) => {
-        ctx.moveTo(lane, 40); ctx.lineTo(lane, 555);
-        ctx.moveTo(lane, 1045); ctx.lineTo(lane, W - 40);
-        ctx.moveTo(40, lane); ctx.lineTo(555, lane);
-        ctx.moveTo(1045, lane); ctx.lineTo(W - 40, lane);
-      });
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Weathered Crosswalk Zebra Stripes across all 4 main street approaches
-      ctx.fillStyle = "rgba(185, 182, 172, 0.17)";
-      for (let s = 615; s < 985; s += 26) {
-        ctx.fillRect(s, 562, 15, 28);
-        ctx.fillRect(s, 1010, 15, 28);
-        ctx.fillRect(562, s, 28, 15);
-        ctx.fillRect(1010, s, 28, 15);
-      }
-
-      // 3. Commercial Storefront & Ruins Floors + Sidewalk Store Signboards!
-      for (const b of zone.buildings) {
-        if (b.isRuins) {
-          ctx.fillStyle = pats.asphalt;
-          ctx.fillRect(b.x, b.y, b.w, b.h);
+    // 2. Dynamic Kwun Tong Roads & Narrow Industrial Back Alleys (冷巷)
+    for (const r of zone.roads || []) {
+      if (r.alley) {
+        ctx.fillStyle = "rgba(8, 8, 7, 0.76)";
+        ctx.fillRect(r.x, r.y, r.w, r.h);
+        // Alley drain grates
+        ctx.fillStyle = "#191918";
+        if (r.dir === "h") {
+          for (let gx = r.x + 80; gx < r.x + r.w - 60; gx += 180) {
+            ctx.fillRect(gx, r.y + r.h * 0.5 - 6, 26, 12);
+          }
         } else {
-          ctx.fillStyle = b.floor === "tile" ? pats.tile : pats.wood;
-          ctx.fillRect(b.x, b.y, b.w, b.h);
-          if (b.bathroomRect) {
-            const br = b.bathroomRect;
-            ctx.fillStyle = pats.tile;
-            ctx.fillRect(br.x, br.y, br.w, br.h);
+          for (let gy = r.y + 80; gy < r.y + r.h - 60; gy += 180) {
+            ctx.fillRect(r.x + r.w * 0.5 - 6, gy, 12, 26);
           }
         }
+        continue;
+      }
 
-        // Weathered Roadside Shopfront Signboard on the Main Street Sidewalk!
-        const signY = b.doorSide === "S" ? b.y + b.h + 18 : b.y - 12;
-        const signX = b.x + b.w * 0.5;
-        ctx.fillStyle = "rgba(8, 8, 8, 0.82)";
-        ctx.fillRect(signX - 108, signY - 13, 216, 20);
-        ctx.strokeStyle = b.signColor || "#8a817c";
-        ctx.lineWidth = b.isRare ? 2 : 1.2;
-        ctx.strokeRect(signX - 108, signY - 13, 216, 20);
-        ctx.fillStyle = b.signColor || "#d6d1c7";
-        ctx.font = "bold 12px Georgia, serif";
+      ctx.fillStyle = pats.asphalt;
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.strokeStyle = "rgba(0,0,0,0.72)";
+      ctx.lineWidth = 5;
+      ctx.strokeRect(r.x, r.y, r.w, r.h);
+      ctx.strokeStyle = "#363430";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
+
+      // Center double-yellow road divider & lane dashes
+      ctx.strokeStyle = "rgba(178, 132, 38, 0.38)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (r.dir === "v") {
+        const cx = r.x + r.w * 0.5;
+        ctx.moveTo(cx - 3, r.y + 28); ctx.lineTo(cx - 3, r.y + r.h - 28);
+        ctx.moveTo(cx + 3, r.y + 28); ctx.lineTo(cx + 3, r.y + r.h - 28);
+      } else {
+        const cy = r.y + r.h * 0.5;
+        ctx.moveTo(r.x + 28, cy - 3); ctx.lineTo(r.x + r.w - 28, cy - 3);
+        ctx.moveTo(r.x + 28, cy + 3); ctx.lineTo(r.x + r.w - 28, cy + 3);
+      }
+      ctx.stroke();
+
+      if (r.lanes >= 4) {
+        ctx.strokeStyle = "rgba(195, 195, 190, 0.18)";
+        ctx.setLineDash([18, 20]);
+        ctx.beginPath();
+        if (r.dir === "v") {
+          const q1 = r.x + r.w * 0.25;
+          const q3 = r.x + r.w * 0.75;
+          ctx.moveTo(q1, r.y + 30); ctx.lineTo(q1, r.y + r.h - 30);
+          ctx.moveTo(q3, r.y + 30); ctx.lineTo(q3, r.y + r.h - 30);
+        } else {
+          const q1 = r.y + r.h * 0.25;
+          const q3 = r.y + r.h * 0.75;
+          ctx.moveTo(r.x + 30, q1); ctx.lineTo(r.x + r.w - 30, q1);
+          ctx.moveTo(r.x + 30, q3); ctx.lineTo(r.x + r.w - 30, q3);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Faded HK Road Name Stencil painted on asphalt
+      if (r.label) {
+        ctx.save();
+        ctx.fillStyle = "rgba(210, 204, 190, 0.18)";
+        ctx.font = "bold 14px Georgia, 'PingFang HK', serif";
         ctx.textAlign = "center";
-        ctx.fillText(b.name, signX, signY + 1);
+        if (r.dir === "v") {
+          ctx.translate(r.x + r.w * 0.5, r.y + Math.min(260, r.h * 0.5));
+          ctx.rotate(-Math.PI / 2);
+          ctx.fillText(r.label, 0, 5);
+        } else {
+          ctx.fillText(r.label, r.x + Math.min(340, r.w * 0.5), r.y + r.h * 0.5 - 12);
+        }
+        ctx.restore();
+      }
+    }
+
+    // 3. Special Kwun Tong Terrains (駿業街遊樂場 / 翠屏河花園 / 翠屏河明渠雙橋 / 觀塘站高架橋)
+    for (const tr of zone.terrains || []) {
+      if (tr.type === "park") {
+        // Gritty dark desaturated park turf & street ball court
+        ctx.fillStyle = "#141f15";
+        ctx.fillRect(tr.x, tr.y, tr.w, tr.h);
+        ctx.strokeStyle = "#2b362c";
+        ctx.lineWidth = 4;
+        ctx.strokeRect(tr.x, tr.y, tr.w, tr.h);
+
+        // Faded hardcourt basketball / futsal pitch lines
+        const px = tr.x + 70;
+        const py = tr.y + 55;
+        const pw = Math.min(480, tr.w - 140);
+        const ph = Math.min(340, tr.h - 110);
+        if (pw > 180 && ph > 120) {
+          ctx.fillStyle = "rgba(28, 38, 34, 0.65)";
+          ctx.fillRect(px, py, pw, ph);
+          ctx.strokeStyle = "rgba(175, 188, 172, 0.2)";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px, py, pw, ph);
+          ctx.beginPath();
+          ctx.moveTo(px + pw * 0.5, py);
+          ctx.lineTo(px + pw * 0.5, py + ph);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(px + pw * 0.5, py + ph * 0.5, 42, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Overgrown dark park trees along corners
+        const treeSpots = [
+          [tr.x + 34, tr.y + 34],
+          [tr.x + tr.w - 34, tr.y + 34],
+          [tr.x + 34, tr.y + tr.h - 34],
+          [tr.x + tr.w - 34, tr.y + tr.h - 34],
+        ];
+        for (const [tx, ty] of treeSpots) {
+          ctx.fillStyle = "rgba(0,0,0,0.55)";
+          ctx.beginPath();
+          ctx.arc(tx + 4, ty + 5, 26, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#1c2b1d";
+          ctx.beginPath();
+          ctx.arc(tx, ty, 24, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#0e170f";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        if (tr.label) {
+          ctx.fillStyle = "rgba(170, 198, 168, 0.26)";
+          ctx.font = "bold 13px Georgia, 'PingFang HK', serif";
+          ctx.textAlign = "center";
+          ctx.fillText(tr.label, tr.x + tr.w * 0.5, tr.y + 26);
+        }
+      } else if (tr.type === "canal") {
+        // Tsui Ping River Nullah (翠屏河明渠) + Concrete Footbridges
+        ctx.fillStyle = "#1f2221";
+        ctx.fillRect(tr.x, tr.y - 8, tr.w, tr.h + 16);
+        ctx.fillStyle = "#071214";
+        ctx.fillRect(tr.x, tr.y, tr.w, tr.h);
+
+        // Murky animated water ripples
+        const waveShift = (performance.now() * 0.015) % 40;
+        ctx.strokeStyle = "rgba(58, 98, 96, 0.22)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let wy = tr.y + 22; wy < tr.y + tr.h - 14; wy += 26) {
+          for (let wx = tr.x + 20 + waveShift; wx < tr.x + tr.w - 40; wx += 75) {
+            ctx.moveTo(wx, wy);
+            ctx.lineTo(wx + 34, wy);
+          }
+        }
+        ctx.stroke();
+
+        // Draw concrete bridges spanning across the canal
+        for (const br of tr.bridges || []) {
+          ctx.fillStyle = pats.asphalt;
+          ctx.fillRect(br.x, tr.y - 10, br.w, tr.h + 20);
+          // Steel bridge side railings
+          ctx.fillStyle = "#3a3d3f";
+          ctx.fillRect(br.x, tr.y - 10, 8, tr.h + 20);
+          ctx.fillRect(br.x + br.w - 8, tr.y - 10, 8, tr.h + 20);
+          ctx.fillStyle = "rgba(215, 210, 198, 0.35)";
+          ctx.font = "bold 11px 'PingFang HK', serif";
+          ctx.textAlign = "center";
+          ctx.fillText(br.label, br.x + br.w * 0.5, tr.y + tr.h * 0.5 + 4);
+        }
+      } else if (tr.type === "viaduct") {
+        // Kwun Tong MTR Elevated Viaduct Shadow & Overhead Rail Girders
+        ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+        ctx.fillRect(tr.x, tr.y, tr.w, tr.h);
+        ctx.strokeStyle = "rgba(70, 76, 82, 0.25)";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(tr.x, tr.y + 12, tr.w, tr.h - 24);
+      }
+    }
+
+    // 4. KOHO Safe Zone Compound Floor OR Enterable Landmark Interior Floors
+    if (zone.isOutpost && zone.outpostRect) {
+      const op = zone.outpostRect;
+      ctx.fillStyle = pats.outpost;
+      ctx.fillRect(op.x, op.y, op.w, op.h);
+      ctx.strokeStyle = "rgba(76, 201, 240, 0.28)";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(op.x + 12, op.y + 12, op.w - 24, op.h - 24);
+      ctx.fillStyle = "rgba(212, 163, 115, 0.26)";
+      ctx.font = "bold 18px Georgia, 'PingFang HK', serif";
+      ctx.textAlign = "center";
+      ctx.fillText(op.title, op.x + op.w * 0.5, op.y + 46);
+    }
+
+    for (const b of zone.buildings || []) {
+      if (b.isSealed) continue;
+      if (b.isRuins) {
+        ctx.fillStyle = pats.asphalt;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+      } else {
+        ctx.fillStyle = b.floor === "tile" ? pats.tile : pats.wood;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        if (b.bathroomRect) {
+          const br = b.bathroomRect;
+          ctx.fillStyle = pats.tile;
+          ctx.fillRect(br.x, br.y, br.w, br.h);
+        }
       }
     }
 
@@ -198,36 +320,29 @@ class GameRenderer {
       }
     }
 
-    // Subtle exit markers at alley edges
-    const MAX_G = window.DF_DATA.MAX_GRID;
+    // 5. Sector Border Street Exit Portals (4x2 Kwun Tong Grid)
+    const MAX_GX = window.DF_DATA.MAX_GRID_X;
+    const MAX_GY = window.DF_DATA.MAX_GRID_Y;
     const pulse = 0.55 + Math.sin(performance.now() * 0.004) * 0.25;
-    const drawExit = (ex, ey, ew, eh, label, isSafe = false) => {
-      ctx.fillStyle = isSafe ? `rgba(90, 140, 160, ${0.22 * pulse})` : `rgba(140, 18, 20, ${0.28 * pulse})`;
+    const drawExit = (ex, ey, ew, eh, nx, ny, arrow) => {
+      const isSafe = window.DF_DATA.isOutpostCoord(nx, ny);
+      const nInfo = window.DF_DATA.getZoneDangerInfo(nx, ny);
+      const shortLbl = isSafe ? `${arrow} 返回 KOHO 安全據點` : `${arrow} ${(nInfo.shortName || "").split("・")[0]} [${nx},${ny}]`;
+      ctx.fillStyle = isSafe ? `rgba(76, 201, 240, ${0.24 * pulse})` : `rgba(140, 18, 20, ${0.28 * pulse})`;
       ctx.fillRect(ex, ey, ew, eh);
-      ctx.strokeStyle = isSafe ? "rgba(140, 195, 215, 0.5)" : "rgba(185, 28, 28, 0.6)";
+      ctx.strokeStyle = isSafe ? "rgba(120, 215, 245, 0.58)" : "rgba(185, 28, 28, 0.6)";
       ctx.lineWidth = 1.5;
       ctx.strokeRect(ex, ey, ew, eh);
-      ctx.fillStyle = isSafe ? "#b8d8e6" : "#d94848";
-      ctx.font = "bold 12px Georgia, serif";
+      ctx.fillStyle = isSafe ? "#bde8f7" : "#e05252";
+      ctx.font = "bold 11.5px Georgia, 'PingFang HK', serif";
       ctx.textAlign = "center";
-      ctx.fillText(label, ex + ew / 2, ey + eh / 2 + 4);
+      ctx.fillText(shortLbl, ex + ew / 2, ey + eh / 2 + 4);
     };
 
-    if (zone.isOutpost) {
-      drawExit(1365, 700, 215, 200, "➡ 進入染血公寓街區 [1,0]");
-      drawExit(700, 1365, 200, 215, "⬇ 進入廢墟南街區 [0,1]");
-    } else {
-      if (zone.gx > 0) {
-        const toOp = zone.gx - 1 === 0 && zone.gy === 0;
-        drawExit(6, 670, 54, 260, toOp ? "⬅ Holdout" : `⬅ [${zone.gx - 1},${zone.gy}]`, toOp);
-      }
-      if (zone.gx < MAX_G) drawExit(W - 60, 670, 54, 260, `➡ [${zone.gx + 1},${zone.gy}]`);
-      if (zone.gy > 0) {
-        const toOp = zone.gx === 0 && zone.gy - 1 === 0;
-        drawExit(670, 6, 260, 48, toOp ? "⬆ 返回安全區 Holdout" : `⬆ [${zone.gx},${zone.gy - 1}]`, toOp);
-      }
-      if (zone.gy < MAX_G) drawExit(670, W - 54, 260, 48, `⬇ [${zone.gx},${zone.gy + 1}]`);
-    }
+    if (zone.gx > 0) drawExit(6, 665, 62, 270, zone.gx - 1, zone.gy, "⬅");
+    if (zone.gx < MAX_GX) drawExit(W - 68, 665, 62, 270, zone.gx + 1, zone.gy, "➡");
+    if (zone.gy > 0) drawExit(665, 6, 270, 50, zone.gx, zone.gy - 1, "⬆");
+    if (zone.gy < MAX_GY) drawExit(665, W - 56, 270, 50, zone.gx, zone.gy + 1, "⬇");
 
     ctx.restore();
   }
@@ -236,6 +351,7 @@ class GameRenderer {
     const spr = window.DF_TEXTURES.sprites;
 
     for (const obs of zone.obstacles || []) {
+      if (obs.kind === "canal_water") continue; // Rendered in canal terrain pass
       const sx = tlX + obs.x;
       const sy = tlY + obs.y;
 
@@ -265,6 +381,26 @@ class GameRenderer {
         ctx.drawImage(spr.gunRack, sx - 2, sy - 2, obs.w + 4, obs.h + 4);
       } else if (obs.kind === "toyDisplay" && spr.toyDisplay) {
         ctx.drawImage(spr.toyDisplay, sx - 2, sy - 2, obs.w + 4, obs.h + 4);
+      } else if (obs.kind === "kmb_bus") {
+        // Wrecked Hong Kong Double-Decker Bus (Champagne Gold / Crimson Roof)
+        ctx.fillStyle = "rgba(0,0,0,0.78)";
+        ctx.fillRect(sx - 5, sy + 6, obs.w + 10, obs.h + 8);
+        ctx.fillStyle = "#4f3e24";
+        ctx.fillRect(sx, sy, obs.w, obs.h);
+        ctx.fillStyle = "#5c1618";
+        ctx.fillRect(sx + 4, sy + 4, obs.w - 8, obs.h - 8);
+        // Roof AC unit pods
+        ctx.fillStyle = "#2b2927";
+        if (obs.w > obs.h) {
+          ctx.fillRect(sx + obs.w * 0.22, sy + 11, obs.w * 0.28, obs.h - 22);
+          ctx.fillRect(sx + obs.w * 0.62, sy + 14, obs.w * 0.18, obs.h - 28);
+        } else {
+          ctx.fillRect(sx + 11, sy + obs.h * 0.22, obs.w - 22, obs.h * 0.28);
+          ctx.fillRect(sx + 14, sy + obs.h * 0.62, obs.w - 28, obs.h * 0.18);
+        }
+        ctx.strokeStyle = "#171412";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx, sy, obs.w, obs.h);
       } else if (["police_car", "burned_sedan", "rust_pickup"].includes(obs.kind)) {
         // Gritty 90° top-down wrecked car
         ctx.fillStyle = "rgba(0,0,0,0.72)";
@@ -275,7 +411,6 @@ class GameRenderer {
         ctx.strokeStyle = "#111315";
         ctx.lineWidth = 2;
         ctx.strokeRect(sx, sy, obs.w, obs.h);
-        // Broken dark glass cabin
         ctx.fillStyle = "#0b0d0f";
         ctx.fillRect(sx + obs.w * 0.18, sy + obs.h * 0.22, obs.w * 0.64, obs.h * 0.56);
       } else if (obs.kind === "sandbag") {
@@ -331,32 +466,86 @@ class GameRenderer {
   }
 
   _drawStructuralWallsAndTrim(ctx, zone, tlX, tlY) {
-    // 1. Deep soft Ambient Occlusion wall shadows cast onto adjacent floors (signature 2008 pre-rendered look!)
+    // 1. Deep soft Ambient Occlusion wall shadows cast onto adjacent floors
     ctx.save();
     ctx.fillStyle = "rgba(0, 0, 0, 0.62)";
     for (const w of zone.walls) {
       ctx.fillRect(tlX + w.x - 8, tlY + w.y - 8, w.w + 16, w.h + 16);
     }
-    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
     for (const w of zone.walls) {
-      ctx.fillRect(tlX + w.x - 16, tlY + w.y - 16, w.w + 32, w.h + 32);
+      ctx.fillRect(tlX + w.x - 15, tlY + w.y - 15, w.w + 30, w.h + 30);
     }
 
-    // 2. Solid Pitch-Black Structural Wall Void + Bevelled Dark Plaster Moulding Trim
+    // 2. Solid Pitch-Black Structural Wall Void + HK Sealed Industrial Building Rooftop Details
     for (const w of zone.walls) {
       const sx = tlX + w.x;
       const sy = tlY + w.y;
-      ctx.fillStyle = "#050505";
+
+      if (w.isSealedBlock) {
+        // Sealed Kwun Tong Factory / Commercial Tower Rooftop (concrete parapet, water tank & HVAC units)
+        ctx.fillStyle = "#0b0b0c";
+        ctx.fillRect(sx, sy, w.w, w.h);
+        ctx.fillStyle = "#121213";
+        ctx.fillRect(sx + 10, sy + 10, w.w - 20, w.h - 20);
+        ctx.strokeStyle = "#2b2824";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(sx + 2, sy + 2, w.w - 4, w.h - 4);
+        ctx.strokeStyle = "#1c1a18";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx + 10, sy + 10, w.w - 20, w.h - 20);
+
+        // Rooftop HVAC chiller boxes & water tank silhouette
+        if (w.w >= 180 && w.h >= 120) {
+          ctx.fillStyle = "#1b1c1e";
+          ctx.fillRect(sx + 26, sy + 24, 54, 36);
+          ctx.strokeStyle = "#2d2f33";
+          ctx.strokeRect(sx + 26, sy + 24, 54, 36);
+          ctx.beginPath();
+          ctx.arc(sx + w.w - 48, sy + 44, 18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Corrugated Steel Roller Shutter Bar along street frontage
+          const shutY = w.y < 800 ? sy + w.h - 5 : sy + 1;
+          ctx.fillStyle = "#383b40";
+          ctx.fillRect(sx + w.w * 0.3, shutY, w.w * 0.4, 4);
+        }
+        continue;
+      }
+
+      ctx.fillStyle = w.kind === "pillar" ? "#1c1c1e" : "#050505";
       ctx.fillRect(sx, sy, w.w, w.h);
 
-      // Weathered dark grey plaster edge bevel
-      ctx.strokeStyle = "#2b2926";
+      ctx.strokeStyle = w.kind === "pillar" ? "#3a3936" : "#2b2926";
       ctx.lineWidth = 2.5;
       ctx.strokeRect(sx + 1, sy + 1, w.w - 2, w.h - 2);
 
       ctx.strokeStyle = "#121110";
       ctx.lineWidth = 1;
       ctx.strokeRect(sx, sy, w.w, w.h);
+    }
+
+    // 2b. Crisp Kwun Tong Building Signboards (drawn above wall AO so both enterable & sealed signs pop!)
+    for (const b of zone.buildings || []) {
+      const sx = tlX + b.x;
+      const sy = tlY + b.y;
+      let signX = sx + b.w * 0.5;
+      let signY = b.doorSide === "S" ? sy + b.h + 15 : sy - 11;
+      if (b.isSealed) {
+        signY = sy + b.h * 0.5 + 4;
+      } else if (b.doorSide === "E") {
+        signY = sy + 18;
+      }
+      const boxW = Math.min(Math.max(176, b.name.length * 10.5), Math.max(190, b.w - 12));
+      ctx.fillStyle = b.isSealed ? "rgba(10, 10, 11, 0.88)" : "rgba(8, 8, 8, 0.84)";
+      ctx.fillRect(signX - boxW / 2, signY - 13, boxW, 19);
+      ctx.strokeStyle = b.signColor || "#8a817c";
+      ctx.lineWidth = b.isRare ? 2 : 1.2;
+      ctx.strokeRect(signX - boxW / 2, signY - 13, boxW, 19);
+      ctx.fillStyle = b.isSealed ? "#9e988e" : (b.signColor || "#d6d1c7");
+      ctx.font = "bold 11.5px Georgia, 'PingFang HK', serif";
+      ctx.textAlign = "center";
+      ctx.fillText(b.name, signX, signY + 1);
     }
 
     // 3. Pleated Window Curtains & Slatted Metal Air-Vent Grilles on Walls (matches user screenshot!)

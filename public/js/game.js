@@ -22,10 +22,10 @@ class DeadFrontierGame {
     this.meleeSwingAngle = 0;
     this.meleeSwingDir = 1;
 
-    this.gx = 0;
-    this.gy = 0;
+    this.gx = window.DF_DATA.OUTPOST_X;
+    this.gy = window.DF_DATA.OUTPOST_Y;
     window.DF_WORLD.sessionSeed = (Math.floor(Math.random() * 0x7fffffff) ^ 0xdf2026) >>> 0;
-    this.zoneData = window.DF_WORLD.generateZone(0, 0);
+    this.zoneData = window.DF_WORLD.generateZone(this.gx, this.gy);
     window.DF_TEXTURES.resetZoneGore(this.zoneData);
     this.aggro = 5.0;
     this.lootedSpots = new Set();
@@ -215,13 +215,13 @@ class DeadFrontierGame {
       name: this.player.name,
       profession: this.player.profession,
       level: this.player.level,
-      zone: "0,0",
+      zone: `${this.gx},${this.gy}`,
     });
 
     if (!this.player.created) {
       window.DF_UI.openCharacterCreator();
     } else {
-      window.DF_UI.addRadioLog("OUTPOST", `歡迎返嚟 Nastya's Holdout，${this.player.name}！`, true);
+      window.DF_UI.addRadioLog("KOHO", `歡迎返嚟觀塘 📍KOHO 安全據點，${this.player.name}！`, true);
     }
 
     this.lastTime = performance.now();
@@ -596,9 +596,8 @@ class DeadFrontierGame {
   // Zone Navigation
   // ==========================================================================
   enterZone(newGx, newGy, entryX = 800, entryY = 800) {
-    const MAX_G = window.DF_DATA.MAX_GRID;
-    this.gx = Math.max(0, Math.min(MAX_G, newGx));
-    this.gy = Math.max(0, Math.min(MAX_G, newGy));
+    this.gx = Math.max(0, Math.min(window.DF_DATA.MAX_GRID_X, newGx));
+    this.gy = Math.max(0, Math.min(window.DF_DATA.MAX_GRID_Y, newGy));
     this.zoneData = window.DF_WORLD.generateZone(this.gx, this.gy);
     window.DF_TEXTURES.resetZoneGore(this.zoneData);
     this.player.x = entryX;
@@ -632,19 +631,22 @@ class DeadFrontierGame {
 
     if (this.zoneData.isOutpost) {
       this.aggro = 0;
-      window.DF_UI.toast("🛡️ 已返回安全區 Nastya's Holdout！", "success");
+      window.DF_UI.toast("🛡️ 已返回觀塘 📍KOHO 安全據點！", "success");
     } else {
       const info = window.DF_DATA.getZoneDangerInfo(this.gx, this.gy);
-      const hasGun = this.zoneData.buildings.some((b) => b.type === "gunshop");
-      const shopNames = this.zoneData.buildings.map((b) => b.name.split(" ")[1] || b.name).join(" · ");
+      const armoryBld = this.zoneData.buildings.find((b) => !b.isSealed && (b.type === "armory" || b.lootPool === "gunshop"));
+      const landmarkNames = this.zoneData.buildings
+        .filter((b) => !b.isSealed)
+        .map((b) => b.name.replace(/^★\s*/, "").split(" ")[0])
+        .join(" · ");
       window.DF_UI.toast(
-        hasGun
-          ? `🔥 發現稀有【武器店】街區！(${info.label})`
-          : `進入 ${info.label}（本區店鋪：${shopNames}）`,
-        hasGun ? "success" : "info"
+        armoryBld
+          ? `🔥 ${info.label} — 發現軍火點【${armoryBld.name}】！`
+          : `進入 ${info.label}（可搜刮地標：${landmarkNames}）`,
+        armoryBld ? "success" : "info"
       );
-      if (hasGun) {
-        window.DF_UI.logEvent(`★ 街區 [${this.gx},${this.gy}] 發現稀有【BULLSEYE 武器店】！`, "rare");
+      if (armoryBld) {
+        window.DF_UI.logEvent(`★ 街區 [${this.gx},${this.gy}] 發現軍火據點【${armoryBld.name}】！`, "rare");
       }
       if (!window.DF_NET.connected) {
         this._spawnOfflineZombies();
@@ -1705,9 +1707,9 @@ class DeadFrontierGame {
       this.player.cash = Math.max(0, this.player.cash - lostCash);
       this.player.hp = Math.floor(this.player.maxHp * 0.4);
       this.savePlayer();
-      this.enterZone(0, 0, 800, 820);
-      window.DF_UI.toast(`💀 你喺廢墟重傷倒地！救援隊將你救返 Outpost（損失隨身現金 $${lostCash}）`, "error");
-      window.DF_UI.logEvent(`💀 重傷倒地並被救返安全區（損失現金 $${lostCash}）`, "horde");
+      this.enterZone(window.DF_DATA.OUTPOST_X, window.DF_DATA.OUTPOST_Y, 800, 820);
+      window.DF_UI.toast(`💀 你喺觀塘街頭重傷倒地！救援隊將你救返 📍KOHO 基地（損失隨身現金 $${lostCash}）`, "error");
+      window.DF_UI.logEvent(`💀 重傷倒地並被救返 KOHO 基地（損失現金 $${lostCash}）`, "horde");
     }
     window.DF_UI.updateHUD();
   }
@@ -1960,13 +1962,13 @@ class DeadFrontierGame {
     this.visitedSectors[this.zoneData.key] = {
       total,
       remaining,
-      hasGunShop: this.zoneData.buildings.some((b) => b.type === "gunshop"),
-      shops: this.zoneData.buildings.map((b) => b.type),
+      hasGunShop: this.zoneData.buildings.some((b) => !b.isSealed && (b.type === "armory" || b.lootPool === "gunshop")),
+      shops: this.zoneData.buildings.filter((b) => !b.isSealed).map((b) => b.type),
     };
 
     if (prev && prev.remaining > 0 && remaining === 0) {
-      window.DF_UI.toast("📦 此街區所有商店物資已徹底搜空！請沿大馬路推進其他未知街區！", "warn");
-      window.DF_UI.logEvent(`📦 街區 [${this.zoneData.key}] 物資已搜空，請沿大馬路推進！`, "rare");
+      window.DF_UI.toast("📦 此街區所有地標及冷巷物資已搜空！請沿馬路推進其他觀塘街區！", "warn");
+      window.DF_UI.logEvent(`📦 街區 [${this.zoneData.key}] 物資已搜空，請推進其他街區！`, "rare");
     }
   }
 
@@ -2046,26 +2048,19 @@ class DeadFrontierGame {
   _checkZoneExits() {
     if (this.zoneTransitionLock > 0) return;
     const W = window.DF_DATA.WORLD_SIZE;
-    const MAX_G = window.DF_DATA.MAX_GRID;
+    const MAX_GX = window.DF_DATA.MAX_GRID_X;
+    const MAX_GY = window.DF_DATA.MAX_GRID_Y;
     const px = this.player.x;
     const py = this.player.y;
 
-    if (this.zoneData.isOutpost) {
-      if (px > 1385 && py > 690 && py < 910) this.enterZone(1, 0, 95, 800);
-      else if (py > 1385 && px > 690 && px < 910) this.enterZone(0, 1, 800, 95);
-      return;
-    }
-
-    if (px < 48 && py > 660 && py < 940 && this.gx > 0) {
-      const toOutpost = this.gx - 1 === 0 && this.gy === 0;
-      this.enterZone(this.gx - 1, this.gy, toOutpost ? 1275 : W - 95, 800);
-    } else if (px > W - 48 && py > 660 && py < 940 && this.gx < MAX_G) {
-      this.enterZone(this.gx + 1, this.gy, 95, 800);
-    } else if (py < 48 && px > 660 && px < 940 && this.gy > 0) {
-      const toOutpost = this.gx === 0 && this.gy - 1 === 0;
-      this.enterZone(this.gx, this.gy - 1, 800, toOutpost ? 1275 : W - 95);
-    } else if (py > W - 48 && px > 660 && px < 940 && this.gy < MAX_G) {
-      this.enterZone(this.gx, this.gy + 1, 800, 95);
+    if (px < 52 && py > 660 && py < 940 && this.gx > 0) {
+      this.enterZone(this.gx - 1, this.gy, W - 98, 800);
+    } else if (px > W - 52 && py > 660 && py < 940 && this.gx < MAX_GX) {
+      this.enterZone(this.gx + 1, this.gy, 98, 800);
+    } else if (py < 52 && px > 660 && px < 940 && this.gy > 0) {
+      this.enterZone(this.gx, this.gy - 1, 800, W - 98);
+    } else if (py > W - 52 && px > 660 && px < 940 && this.gy < MAX_GY) {
+      this.enterZone(this.gx, this.gy + 1, 800, 98);
     }
   }
 
@@ -2109,13 +2104,14 @@ class DeadFrontierGame {
   }
 
   _spawnOfflineZombies() {
-    const tier = Math.max(1, this.gx + this.gy);
-    const count = 15 + tier * 2;
-    const hasDogPack = (this.gx * 3 + this.gy * 5) % 3 === 0;
+    const zInfo = window.DF_DATA.getZoneDangerInfo(this.gx, this.gy);
+    const tier = Math.max(1, zInfo.tier || 1);
+    const count = 14 + tier * 2;
+    const hasDogPack = Boolean(zInfo.hasDogPack);
     for (let i = 0; i < count; i++) {
       let t = "t_zombie";
       const r = Math.random();
-      if (hasDogPack && i < 4) t = "cerberus";
+      if (hasDogPack && i < 3) t = "cerberus";
       else if (r < 0.08) t = "crimson_head";
       else if (tier >= 3 && r < 0.24) t = "c_zombie";
       else if (tier >= 2 && r < 0.34) t = "whopper";
@@ -2124,11 +2120,24 @@ class DeadFrontierGame {
       const hpMap = { t_zombie: 75, crimson_head: 95, c_zombie: 110, whopper: 420, bloodshot: 135, cerberus: 55 };
       const spdMap = { t_zombie: 56, crimson_head: 148, c_zombie: 110, whopper: 52, bloodshot: 158, cerberus: 195 };
       const hp = hpMap[t] || 75;
+      let zx = 800;
+      let zy = 800;
+      for (let k = 0; k < 14; k++) {
+        const cx = 90 + Math.random() * 1420;
+        const cy = 90 + Math.random() * 1420;
+        const hit = this.zoneData.moveColliders.some(
+          (w) => cx >= w.x - 18 && cx <= w.x + w.w + 18 && cy >= w.y - 18 && cy <= w.y + w.h + 18
+        );
+        zx = cx;
+        zy = cy;
+        if (!hit) break;
+      }
+      const res = window.DF_WORLD.resolveCircleWalls(zx, zy, 16, this.zoneData.moveColliders);
       this.localZombies.push({
         id: "lz_" + i + "_" + Date.now(),
         t,
-        x: 120 + Math.random() * 1360,
-        y: 120 + Math.random() * 1360,
+        x: res.x,
+        y: res.y,
         a: 0,
         vx: 0,
         vy: 0,

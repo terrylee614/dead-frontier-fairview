@@ -77,10 +77,7 @@ window.DF_UI = {
   quickDeployOrInfo() {
     const g = this.game;
     if (g.zoneData.isOutpost) {
-      g.enterZone(1, 0, 95, 800);
-    } else if (g.gx + g.gy === 1) {
-      // Adjacent block quick gate return check if near road
-      this.toast("提示：行去西面或北面發光街道出口即可安全帶住戰利品返回 Outpost！", "info");
+      g.enterZone(1, 0, 800, 1500);
     } else {
       this.openOutpostTab("map");
     }
@@ -120,19 +117,19 @@ window.DF_UI = {
     const lootBadge = document.getElementById("hud-loot-rem");
     if (lootBadge) {
       if (g.zoneData.isOutpost) {
-        lootBadge.textContent = "📦 物資補給站";
-        lootBadge.style.color = "#8599a6";
+        lootBadge.textContent = "📦 KOHO 補給基地";
+        lootBadge.style.color = "#4cc9f0";
       } else {
         const sec = g.visitedSectors[g.zoneData.key];
         const rem = sec ? sec.remaining : g.zoneData.lootSpots.length;
         const tot = sec ? sec.total : g.zoneData.lootSpots.length;
-        lootBadge.textContent = rem === 0 ? "📦 已搜空! 請推進新街區" : `📦 本區物資: ${rem}/${tot}`;
+        lootBadge.textContent = rem === 0 ? "📦 已搜空! 請推進鄰近街區" : `📦 本區物資: ${rem}/${tot}`;
         lootBadge.style.color = rem === 0 ? "#e63946" : "#c99b42";
       }
     }
 
     const deployBtn = document.getElementById("btn-deploy-quick");
-    deployBtn.textContent = g.zoneData.isOutpost ? "🚪 踏上商業大街 [1,0]" : `📍 街區 [${g.gx},${g.gy}]`;
+    deployBtn.textContent = g.zoneData.isOutpost ? "🚪 出發巧明街 [1,0]" : `🗺️ 觀塘 [${g.gx},${g.gy}]`;
 
     document.getElementById("btn-ai-bot").classList.toggle("active-bot", g.aiBotEnabled);
     const hbBtn = document.getElementById("btn-hitbox");
@@ -253,18 +250,34 @@ window.DF_UI = {
     ctx.fillStyle = "#0b0f14";
     ctx.fillRect(0, 0, S, S);
 
-    if (!zone.isOutpost) {
-      // Crossroads
-      ctx.fillStyle = "#181d24";
-      ctx.fillRect(640 * scale, 0, 320 * scale, S);
-      ctx.fillRect(0, 640 * scale, S, 320 * scale);
+    // Roads & alleys
+    for (const r of zone.roads || []) {
+      ctx.fillStyle = r.alley ? "#12161c" : "#1a2028";
+      ctx.fillRect(r.x * scale, r.y * scale, r.w * scale, r.h * scale);
+    }
 
-      // Buildings
-      ctx.fillStyle = "#2b3542";
-      for (const b of zone.buildings) {
-        ctx.fillRect(b.x * scale, b.y * scale, b.w * scale, b.h * scale);
+    // Parks & Canal
+    for (const tr of zone.terrains || []) {
+      if (tr.type === "park") {
+        ctx.fillStyle = "#162619";
+        ctx.fillRect(tr.x * scale, tr.y * scale, tr.w * scale, tr.h * scale);
+      } else if (tr.type === "canal") {
+        ctx.fillStyle = "#0a252b";
+        ctx.fillRect(tr.x * scale, tr.y * scale, tr.w * scale, tr.h * scale);
+        ctx.fillStyle = "#2b333b";
+        for (const br of tr.bridges || []) {
+          ctx.fillRect(br.x * scale, (tr.y - 6) * scale, br.w * scale, (tr.h + 12) * scale);
+        }
       }
+    }
 
+    // Buildings (Sealed dark grey vs Enterable slate blue vs Armory crimson)
+    for (const b of zone.buildings || []) {
+      ctx.fillStyle = b.isSealed ? "#1c2026" : b.isRare ? "#542328" : "#2d3a4a";
+      ctx.fillRect(b.x * scale, b.y * scale, b.w * scale, b.h * scale);
+    }
+
+    if (!zone.isOutpost) {
       // Unlooted spots
       ctx.fillStyle = "#ffd166";
       for (const sp of zone.lootSpots) {
@@ -281,9 +294,11 @@ window.DF_UI = {
         ctx.arc(z.x * scale, z.y * scale, r, 0, Math.PI * 2);
         ctx.fill();
       }
-    } else {
+    } else if (zone.outpostRect) {
+      const op = zone.outpostRect;
       ctx.strokeStyle = "#4cc9f0";
-      ctx.strokeRect(240 * scale, 240 * scale, 1120 * scale, 1120 * scale);
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(op.x * scale, op.y * scale, op.w * scale, op.h * scale);
     }
 
     // Co-op Survivors
@@ -527,7 +542,7 @@ window.DF_UI = {
 
   buyMarketListing(listingId) {
     if (!this.game.zoneData.isOutpost) {
-      this.toast("請先返回 Nastya's Holdout [0,0] 使用交易市場！", "warn");
+      this.toast("請先返回 📍KOHO 安全據點 [1,1] 使用交易市場！", "warn");
       return;
     }
     window.DF_NET.send({
@@ -539,7 +554,7 @@ window.DF_UI = {
 
   listItemOnMarket(bpIdx) {
     if (!this.game.zoneData.isOutpost) {
-      this.toast("請先返回 Nastya's Holdout [0,0] 上架物品！", "warn");
+      this.toast("請先返回 📍KOHO 安全據點 [1,1] 上架物品！", "warn");
       return;
     }
     const inp = document.getElementById(`sell-price-${bpIdx}`);
@@ -722,34 +737,44 @@ window.DF_UI = {
   },
 
   // ==========================================================================
-  // TAB 5: Fairview 8x8 City Grid Map & Co-op Roster
+  // TAB 5: Kwun Tong 4x2 (8-District) Urban Map & Co-op Roster
   // ==========================================================================
   renderSectorMap() {
     const g = this.game;
     const gridEl = document.getElementById("sector-grid");
     let html = "";
-    for (let y = 0; y <= window.DF_DATA.MAX_GRID; y++) {
-      for (let x = 0; x <= window.DF_DATA.MAX_GRID; x++) {
+    for (let y = 0; y <= window.DF_DATA.MAX_GRID_Y; y++) {
+      for (let x = 0; x <= window.DF_DATA.MAX_GRID_X; x++) {
         const info = window.DF_DATA.getZoneDangerInfo(x, y);
         const isCur = g.gx === x && g.gy === y;
+        const isOp = window.DF_DATA.isOutpostCoord(x, y);
         const playersHere = g.onlineRoster.filter((r) => r.zone === `${x},${y}`).length;
         const vSec = g.visitedSectors[`${x},${y}`];
         let lootTag = "";
-        if (x !== 0 || y !== 0) {
-          if (vSec) {
-            lootTag =
-              vSec.remaining === 0
-                ? `<span style="font-size:9px;color:#ff6b6b">已搜空</span>`
-                : `<span style="font-size:9px;color:#ffd166">${vSec.hasGunShop ? "★武器 " : ""}📦${vSec.remaining}</span>`;
-          } else {
-            lootTag = `<span style="font-size:9px;color:#78736c">未探索</span>`;
-          }
+        if (isOp) {
+          lootTag = `<span class="sec-loot safe">🛡️ 倉庫 · 市場 · 診所</span>`;
+        } else if (vSec) {
+          lootTag =
+            vSec.remaining === 0
+              ? `<span class="sec-loot empty">📦 已搜空</span>`
+              : `<span class="sec-loot">${vSec.hasGunShop ? "★軍火 · " : ""}📦 剩餘 ${vSec.remaining}/${vSec.total}</span>`;
+        } else {
+          lootTag = `<span class="sec-loot muted">📦 未探索街區</span>`;
         }
         html += `
-          <div class="sector-cell ${isCur ? "current" : ""}" style="background:${info.color}22; border-color:${info.color}88">
-            <span style="color:${info.color}">${x === 0 && y === 0 ? "OUTPOST" : `[${x},${y}]`}</span>
-            ${lootTag}
-            ${playersHere > 0 ? `<span style="font-size:9px;color:#fff">👤×${playersHere}</span>` : ""}
+          <div class="sector-cell ${isCur ? "current" : ""}" style="background:${info.color}19; border-color:${info.color}88">
+            <div class="sec-top">
+              <span class="sec-coord" style="color:${info.color}">[${x},${y}]</span>
+              <span class="sec-badge" style="color:${info.color}">${info.badge}</span>
+            </div>
+            <div class="sec-title">${info.shortName || info.label}</div>
+            <div class="sec-roads">🛣️ ${info.roads || ""}</div>
+            <div class="sec-landmarks">${info.landmarks || ""}</div>
+            <div class="sec-foot">
+              ${lootTag}
+              ${isCur ? `<span class="sec-here">📍 目前位置</span>` : ""}
+              ${playersHere > 0 ? `<span class="sec-peers">👤×${playersHere}</span>` : ""}
+            </div>
           </div>`;
       }
     }
@@ -761,17 +786,20 @@ window.DF_UI = {
     const el = document.getElementById("online-roster-list");
     if (!el) return;
     if (!list || list.length === 0) {
-      el.innerHTML = `<div class="roster-item"><span>${this.game.player.name} (你)</span><span>[${this.game.gx},${this.game.gy}]</span></div>`;
+      const zInfo = window.DF_DATA.getZoneDangerInfo(this.game.gx, this.game.gy);
+      el.innerHTML = `<div class="roster-item"><span>${this.game.player.name} (你)</span><span>[${this.game.gx},${this.game.gy}] ${(zInfo.shortName || "").split("・")[0]}</span></div>`;
       return;
     }
     el.innerHTML = list
-      .map(
-        (r) => `
+      .map((r) => {
+        const parts = String(r.zone || "1,1").split(",");
+        const zInfo = window.DF_DATA.getZoneDangerInfo(Number(parts[0]) || 0, Number(parts[1]) || 0);
+        return `
       <div class="roster-item">
         <span><strong>${r.name}</strong> (Lv.${r.level})</span>
-        <span style="color:#4cc9f0">街區 [${r.zone}]</span>
-      </div>`
-      )
+        <span style="color:#4cc9f0">[${r.zone}] ${(zInfo.shortName || "").split("・")[0]}</span>
+      </div>`;
+      })
       .join("");
   },
 
@@ -781,7 +809,7 @@ window.DF_UI = {
   openCharacterCreator() {
     this.closeAllModals();
     document.getElementById("creator-backdrop").classList.remove("hidden");
-    document.getElementById("creator-name").value = this.game.player.name || "Survivor_HK";
+    document.getElementById("creator-name").value = this.game.player.name || "Survivor_KT";
     this.selectedProf = this.game.player.profession || "soldier";
     this._renderProfCards();
   },
@@ -806,7 +834,7 @@ window.DF_UI = {
   },
 
   confirmCreateCharacter() {
-    const rawName = document.getElementById("creator-name").value.trim() || "Survivor_HK";
+    const rawName = document.getElementById("creator-name").value.trim() || "Survivor_KT";
     window.DF_AUDIO.init();
     this.game.player = this.game.createFreshCharacter(rawName, this.selectedProf);
     this.game.player.created = true;
@@ -814,16 +842,18 @@ window.DF_UI = {
     this.game.savePlayer();
     document.getElementById("creator-backdrop").classList.add("hidden");
 
-    this.game.enterZone(0, 0, 820, 820);
+    const ox = window.DF_DATA.OUTPOST_X;
+    const oy = window.DF_DATA.OUTPOST_Y;
+    this.game.enterZone(ox, oy, 800, 820);
     window.DF_NET.send({
       type: "hello",
       token: this.game.player.token,
       name: this.game.player.name,
       profession: this.game.player.profession,
       level: 1,
-      zone: "0,0",
+      zone: `${ox},${oy}`,
     });
-    this.toast(`歡迎來到 Nastya's Holdout，${rawName}！點擊上方「出發廢墟」或行去東門即可開戰！`, "success");
+    this.toast(`歡迎來到觀塘 📍KOHO 安全據點，${rawName}！可由北門(巧明街)、西門(偉業街)或東門(興業街)出發搜刮！`, "success");
     this.refreshAll();
   },
 

@@ -12,7 +12,12 @@ import math
 import mimetypes
 import os
 import random
-import sqlite3
+try:
+    import sqlite3
+    HAS_SQLITE = True
+except ImportError:
+    sqlite3 = None
+    HAS_SQLITE = False
 import struct
 import sys
 import time
@@ -26,11 +31,26 @@ DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 WORLD_SIZE = 1600
-MAX_GRID = 7  # 0..7 => 8x8 city blocks (64 zones); (0,0) is Nastya's Holdout Outpost
+MAX_GRID_X = 3  # 0..3 => 4 columns (Tsun Yip/Wai Yip -> Kwun Tong MTR/Tsui Ping River)
+MAX_GRID_Y = 1  # 0..1 => 2 rows
+OUTPOST_X = 1
+OUTPOST_Y = 1
+OUTPOST_KEY = "1,1"
+
+SECTOR_META = {
+    "0,0": {"tier": 2, "hasDogPack": True, "isOutpost": False},
+    "1,0": {"tier": 1, "hasDogPack": False, "isOutpost": False},
+    "2,0": {"tier": 3, "hasDogPack": False, "isOutpost": False},
+    "3,0": {"tier": 5, "hasDogPack": False, "isOutpost": False},
+    "0,1": {"tier": 1, "hasDogPack": True, "isOutpost": False},
+    "1,1": {"tier": 0, "hasDogPack": False, "isOutpost": True},
+    "2,1": {"tier": 2, "hasDogPack": False, "isOutpost": False},
+    "3,1": {"tier": 4, "hasDogPack": False, "isOutpost": False},
+}
 
 
 # ============================================================================
-# Deterministic LCG & City Block Geometry (Bit-identical to public/js/world.js)
+# Deterministic LCG & Kwun Tong 8-Sector Geometry (Bit-identical to world.js)
 # ============================================================================
 def create_lcg(seed: int):
     s = seed & 0xFFFFFFFF
@@ -43,191 +63,424 @@ def create_lcg(seed: int):
     return rand
 
 
-def roll_shop_def(roll: float):
-    if roll < 0.24:
-        return {"type": "supermarket", "name": "SAVEMART 超級市場", "lootPool": "supermarket"}
-    elif roll < 0.44:
-        return {"type": "furniture", "name": "FAIRVIEW 傢具鋪", "lootPool": "furniture"}
-    elif roll < 0.62:
-        return {"type": "toystore", "name": "WONDERLAND 玩具店", "lootPool": "toystore"}
-    elif roll < 0.77:
-        return {"type": "pharmacy", "name": "ST. MERCY 藥房診所", "lootPool": "pharmacy"}
-    elif roll < 0.93:
-        return {"type": "ruins", "name": "COLLAPSED 倒塌廢墟", "lootPool": "ruins"}
-    else:
-        return {"type": "gunshop", "name": "★ BULLSEYE 武器店 [稀有]", "lootPool": "gunshop"}
-
-
 def js_round(val: float) -> int:
     return int(math.floor(val + 0.5))
 
 
+def get_secret_armory_building_id(s_seed: int) -> str:
+    candidates = [
+        "kt_00_wahhung",
+        "kt_10_hoiluen",
+        "kt_20_yipfat1",
+        "kt_01_hungmou",
+        "kt_21_union",
+        "kt_31_sunbeam",
+    ]
+    rand = create_lcg((s_seed ^ 0x9E3779B9) & 0xFFFFFFFF)
+    return candidates[int(math.floor(rand() * len(candidates)))]
+
+
+SECTOR_BLUEPRINTS = {
+    "0,0": {
+        "buildings": [
+            {"id": "kt_00_wahhung", "name": "華鴻工貿中心 Wah Hung Ctr", "x": 60, "y": 60, "w": 275, "h": 255, "kind": "industrial", "pool": "furniture", "doorSide": "E", "altDoor": "S"},
+            {"id": "kt_00_microtron", "name": "美科大廈 Microtron Bldg", "x": 60, "y": 395, "w": 275, "h": 205, "sealed": True},
+            {"id": "kt_00_flames", "name": "Flames 澳式餐廳", "x": 1125, "y": 65, "w": 415, "h": 235, "kind": "restaurant", "pool": "supermarket", "doorSide": "S", "altDoor": "W"},
+            {"id": "kt_00_spectrum", "name": "威明中心 Spectrum Tower", "x": 1125, "y": 385, "w": 415, "h": 215, "kind": "commercial", "pool": "toystore", "doorSide": "S", "altDoor": "W"},
+            {"id": "kt_00_treasure", "name": "華寶中心 Treasure Ctr", "x": 60, "y": 995, "w": 530, "h": 215, "sealed": True},
+            {"id": "kt_00_southtex", "name": "南達大廈 Southtex Bldg", "x": 60, "y": 1295, "w": 530, "h": 245, "kind": "industrial", "pool": "furniture", "doorSide": "E", "altDoor": "N"},
+            {"id": "kt_00_garage", "name": "鴻圖道車房街倉", "x": 1010, "y": 995, "w": 240, "h": 545, "sealed": True},
+            {"id": "kt_00_market_ruin", "name": "駿業熟食市場廢墟", "x": 1340, "y": 995, "w": 200, "h": 545, "kind": "ruins", "pool": "ruins", "doorSide": "N"},
+        ],
+        "extraObstacles": [
+            {"x": 475, "y": 580, "w": 185, "h": 20, "blocksBullets": False},
+            {"x": 890, "y": 580, "w": 195, "h": 20, "blocksBullets": False},
+            {"x": 520, "y": 260, "w": 46, "h": 110, "blocksBullets": False},
+            {"x": 1005, "y": 260, "w": 46, "h": 110, "blocksBullets": False},
+        ],
+        "alleyLoot": [
+            {"id": "al_00_park1", "x": 775, "y": 315, "pool": "ruins", "buildingName": "駿業街遊樂場球場"},
+            {"id": "al_00_park2", "x": 615, "y": 155, "pool": "pharmacy", "buildingName": "遊樂場急救站"},
+            {"id": "al_00_lane1", "x": 190, "y": 355, "pool": "ruins", "buildingName": "美科大廈冷巷"},
+            {"id": "al_00_lane2", "x": 310, "y": 1252, "pool": "furniture", "buildingName": "華寶中心後巷"},
+            {"id": "al_00_lane3", "x": 1295, "y": 1260, "pool": "ruins", "buildingName": "鴻圖車房冷巷"},
+        ],
+        "roadSpots": [
+            (240, 675, True), (820, 710, True), (1260, 865, True), (675, 1160, False), (875, 1380, False),
+        ],
+    },
+    "1,0": {
+        "buildings": [
+            {"id": "kt_10_telecom", "name": "電訊數碼大樓 Telecom Digital", "x": 60, "y": 55, "w": 260, "h": 190, "sealed": True},
+            {"id": "kt_10_southasia", "name": "南益商業大廈 South Asia Bldg", "x": 365, "y": 55, "w": 250, "h": 190, "sealed": True},
+            {"id": "kt_10_hoiluen", "name": "開聯工業中心 Hoi Luen Ind. Ctr", "x": 60, "y": 330, "w": 555, "h": 285, "kind": "industrial", "pool": "furniture", "doorSide": "S", "altDoor": "E"},
+            {"id": "kt_10_futura", "name": "富利廣場 Futura Plaza", "x": 940, "y": 55, "w": 600, "h": 285, "kind": "commercial", "pool": "toystore", "doorSide": "S", "altDoor": "W"},
+            {"id": "kt_10_futura_annex", "name": "巧明街工廈側座", "x": 940, "y": 425, "w": 600, "h": 190, "sealed": True},
+            {"id": "kt_10_pangkwong", "name": "鵬光大廈 Pang Kwong Bldg", "x": 60, "y": 990, "w": 550, "h": 210, "sealed": True},
+            {"id": "kt_10_yard", "name": "鴻圖道廢棄起卸場", "x": 60, "y": 1285, "w": 550, "h": 255, "kind": "ruins", "pool": "ruins", "doorSide": "N"},
+            {"id": "kt_10_apec", "name": "創貿廣場 Apec Plaza", "x": 945, "y": 990, "w": 595, "h": 315, "kind": "commercial", "pool": "supermarket", "doorSide": "N", "altDoor": "W"},
+            {"id": "kt_10_substation", "name": "創貿後巷配電站", "x": 945, "y": 1390, "w": 595, "h": 150, "sealed": True},
+        ],
+        "extraObstacles": [
+            {"x": 260, "y": 272, "w": 64, "h": 28, "blocksBullets": False},
+            {"x": 1180, "y": 368, "w": 68, "h": 28, "blocksBullets": False},
+        ],
+        "alleyLoot": [
+            {"id": "al_10_1", "x": 155, "y": 286, "pool": "ruins", "buildingName": "電訊數碼後巷"},
+            {"id": "al_10_2", "x": 1360, "y": 382, "pool": "toystore", "buildingName": "富利廣場冷巷"},
+            {"id": "al_10_3", "x": 310, "y": 1242, "pool": "furniture", "buildingName": "鵬光大廈冷巷"},
+            {"id": "al_10_4", "x": 1260, "y": 1348, "pool": "ruins", "buildingName": "創貿廣場後巷"},
+        ],
+        "roadSpots": [
+            (220, 690, True), (430, 865, True), (1120, 690, True), (1340, 870, True), (685, 220, False), (825, 1170, False),
+        ],
+    },
+    "2,0": {
+        "buildings": [
+            {"id": "kt_20_yipfat1", "name": "業發工業大廈1座 Yip Fat Blk 1", "x": 60, "y": 60, "w": 500, "h": 320, "kind": "industrial", "pool": "furniture", "doorSide": "S", "altDoor": "E"},
+            {"id": "kt_20_yipfat2", "name": "業發工廈貨倉翼", "x": 60, "y": 465, "w": 500, "h": 145, "sealed": True},
+            {"id": "kt_20_sushiro", "name": "壽司郎 (源成中心 Sushiro)", "x": 1040, "y": 60, "w": 500, "h": 335, "kind": "restaurant", "pool": "supermarket", "doorSide": "S", "altDoor": "W"},
+            {"id": "kt_20_yensheng_twr", "name": "源成中心寫字樓大堂", "x": 1040, "y": 480, "w": 500, "h": 130, "sealed": True},
+            {"id": "kt_20_police_post", "name": "★ 開源道臨時軍警補給站", "x": 60, "y": 995, "w": 500, "h": 285, "kind": "armory", "pool": "gunshop", "isRare": True, "doorSide": "N", "altDoor": "E"},
+            {"id": "kt_20_oldmill", "name": "開源道舊紡織廠", "x": 60, "y": 1365, "w": 500, "h": 175, "sealed": True},
+            {"id": "kt_20_camel", "name": "駱駝漆商場翼 Camel Paint", "x": 1040, "y": 995, "w": 500, "h": 320, "kind": "commercial", "pool": "toystore", "doorSide": "N", "altDoor": "W"},
+            {"id": "kt_20_camel_rear", "name": "開源道冷巷凍肉倉", "x": 1040, "y": 1400, "w": 500, "h": 140, "sealed": True},
+        ],
+        "extraObstacles": [
+            {"x": 635, "y": 190, "w": 58, "h": 146, "blocksBullets": False},
+            {"x": 895, "y": 400, "w": 58, "h": 146, "blocksBullets": False},
+            {"x": 645, "y": 1150, "w": 58, "h": 146, "blocksBullets": False},
+        ],
+        "alleyLoot": [
+            {"id": "al_20_1", "x": 280, "y": 422, "pool": "furniture", "buildingName": "業發工廈冷巷"},
+            {"id": "al_20_2", "x": 1290, "y": 438, "pool": "supermarket", "buildingName": "源成中心後巷"},
+            {"id": "al_20_3", "x": 290, "y": 1322, "pool": "ruins", "buildingName": "舊紡織廠冷巷"},
+            {"id": "al_20_4", "x": 1280, "y": 1358, "pool": "supermarket", "buildingName": "駱駝漆後巷"},
+        ],
+        "roadSpots": [
+            (210, 690, True), (1180, 865, True), (890, 1340, False), (765, 785, False),
+        ],
+    },
+    "3,0": {
+        "buildings": [
+            {"id": "kt_30_mtr", "name": "★ 觀塘港鐵站大堂 (警務軍火庫)", "x": 75, "y": 75, "w": 825, "h": 275, "kind": "armory", "pool": "gunshop", "isRare": True, "doorSide": "S", "altDoor": "E"},
+            {"id": "kt_30_kohikona", "name": "觀塘站 D出口天橋樓 & Kohikona", "x": 1000, "y": 75, "w": 535, "h": 265, "sealed": True},
+            {"id": "kt_30_cafe", "name": "翹楚冰室 Kwun Tong Diner", "x": 70, "y": 390, "w": 520, "h": 220, "kind": "restaurant", "pool": "supermarket", "doorSide": "S", "altDoor": "E"},
+            {"id": "kt_30_bus_ruin", "name": "觀塘站巴士總站廢墟", "x": 1010, "y": 390, "w": 525, "h": 220, "kind": "ruins", "pool": "ruins", "doorSide": "S"},
+            {"id": "kt_30_ktic1", "name": "官塘工業中心1期 [封閘]", "x": 70, "y": 995, "w": 520, "h": 540, "sealed": True},
+            {"id": "kt_30_ktic2", "name": "官塘工業中心2期 KT Ind. Ctr P2", "x": 1010, "y": 995, "w": 525, "h": 540, "kind": "industrial", "pool": "furniture", "doorSide": "N", "altDoor": "W"},
+        ],
+        "extraObstacles": [
+            {"x": 932, "y": 120, "w": 36, "h": 36, "blocksBullets": True},
+            {"x": 932, "y": 270, "w": 36, "h": 36, "blocksBullets": True},
+            {"x": 260, "y": 685, "w": 146, "h": 58, "blocksBullets": False},
+            {"x": 1120, "y": 855, "w": 146, "h": 58, "blocksBullets": False},
+            {"x": 720, "y": 660, "w": 90, "h": 28, "blocksBullets": False},
+            {"x": 790, "y": 910, "w": 90, "h": 28, "blocksBullets": False},
+        ],
+        "alleyLoot": [
+            {"id": "al_30_1", "x": 950, "y": 195, "pool": "gunshop", "buildingName": "觀塘站B2出口警崗箱"},
+            {"id": "al_30_2", "x": 540, "y": 980, "pool": "ruins", "buildingName": "官塘工中1期卸貨台"},
+            {"id": "al_30_3", "x": 780, "y": 785, "pool": "pharmacy", "buildingName": "迴旋處救護車殘骸"},
+        ],
+        "roadSpots": [
+            (480, 860, True), (675, 500, False), (875, 1190, False), (685, 1380, False),
+        ],
+    },
+    "0,1": {
+        "buildings": [
+            {"id": "kt_01_siufu", "name": "兆富工廈 (巨貓森林貓Cafe)", "x": 60, "y": 60, "w": 500, "h": 310, "kind": "restaurant", "pool": "supermarket", "doorSide": "S", "altDoor": "E"},
+            {"id": "kt_01_hki", "name": "香江國際工商大廈 HKI Bldg", "x": 60, "y": 455, "w": 500, "h": 160, "sealed": True},
+            {"id": "kt_01_hungmou", "name": "鴻懋工業大廈 Hung Mou Ind.", "x": 1040, "y": 60, "w": 500, "h": 555, "kind": "industrial", "pool": "furniture", "doorSide": "S", "altDoor": "W"},
+            {"id": "kt_01_harbour", "name": "One Harbour Square 海濱商廈", "x": 60, "y": 995, "w": 500, "h": 315, "kind": "commercial", "pool": "toystore", "doorSide": "N", "altDoor": "E"},
+            {"id": "kt_01_pier_wh", "name": "海濱基業貨倉", "x": 60, "y": 1395, "w": 500, "h": 145, "sealed": True},
+            {"id": "kt_01_maitak", "name": "麥德工業大廈 Mai Tak Ind.", "x": 1040, "y": 995, "w": 500, "h": 265, "sealed": True},
+            {"id": "kt_01_scrapyard", "name": "偉業街廢車場遺址", "x": 1040, "y": 1345, "w": 500, "h": 195, "kind": "ruins", "pool": "ruins", "doorSide": "N"},
+        ],
+        "extraObstacles": [
+            {"x": 786, "y": 210, "w": 28, "h": 110, "blocksBullets": False},
+            {"x": 786, "y": 1120, "w": 28, "h": 110, "blocksBullets": False},
+            {"x": 640, "y": 380, "w": 58, "h": 146, "blocksBullets": False},
+        ],
+        "alleyLoot": [
+            {"id": "al_01_1", "x": 285, "y": 412, "pool": "supermarket", "buildingName": "兆富工廈後巷"},
+            {"id": "al_01_2", "x": 285, "y": 1352, "pool": "toystore", "buildingName": "海濱商廈冷巷"},
+            {"id": "al_01_3", "x": 1290, "y": 1302, "pool": "furniture", "buildingName": "麥德工廈冷巷"},
+        ],
+        "roadSpots": [
+            (895, 220, False), (655, 1240, False), (895, 1390, False), (230, 695, True), (1220, 860, True),
+        ],
+    },
+    "2,1": {
+        "buildings": [
+            {"id": "kt_21_healthy", "name": "盈康醫療復康專門店 Healthy Living", "x": 60, "y": 60, "w": 545, "h": 315, "kind": "medical", "pool": "pharmacy", "doorSide": "S", "altDoor": "E"},
+            {"id": "kt_21_hoiyuen_s", "name": "開源道南工廈座", "x": 60, "y": 460, "w": 545, "h": 150, "sealed": True},
+            {"id": "kt_21_boardgame", "name": "屋棋人桌遊店 Board Game Family", "x": 995, "y": 60, "w": 545, "h": 315, "kind": "commercial", "pool": "toystore", "doorSide": "S", "altDoor": "W"},
+            {"id": "kt_21_poyip", "name": "寶業大廈 Po Yip Bldg", "x": 995, "y": 460, "w": 545, "h": 150, "sealed": True},
+            {"id": "kt_21_union", "name": "聯合興業工業大廈 Union Hing Yip", "x": 60, "y": 995, "w": 545, "h": 540, "kind": "industrial", "pool": "furniture", "doorSide": "N", "altDoor": "E"},
+            {"id": "kt_21_hingyip", "name": "興業中心 Hing Yip Ctr", "x": 995, "y": 995, "w": 545, "h": 260, "sealed": True},
+            {"id": "kt_21_lorry_ruin", "name": "敬業里貨櫃車廢墟", "x": 995, "y": 1340, "w": 545, "h": 200, "kind": "ruins", "pool": "ruins", "doorSide": "N"},
+        ],
+        "extraObstacles": [
+            {"x": 430, "y": 405, "w": 68, "h": 26, "blocksBullets": False},
+            {"x": 1120, "y": 405, "w": 68, "h": 26, "blocksBullets": False},
+        ],
+        "alleyLoot": [
+            {"id": "al_21_1", "x": 220, "y": 418, "pool": "pharmacy", "buildingName": "盈康醫療店後巷"},
+            {"id": "al_21_2", "x": 1340, "y": 418, "pool": "toystore", "buildingName": "寶業大廈冷巷"},
+            {"id": "al_21_3", "x": 1260, "y": 1298, "pool": "furniture", "buildingName": "興業中心冷巷"},
+        ],
+        "roadSpots": [
+            (685, 210, False), (860, 430, False), (690, 1220, False), (220, 695, True), (1190, 865, True),
+        ],
+    },
+    "3,1": {
+        "buildings": [
+            {"id": "kt_31_autumn", "name": "秋意餐廳 Autumn Feeling", "x": 60, "y": 60, "w": 545, "h": 250, "kind": "restaurant", "pool": "supermarket", "doorSide": "S", "altDoor": "E"},
+            {"id": "kt_31_winful", "name": "華富工貿中心 Winful Ctr", "x": 60, "y": 395, "w": 545, "h": 220, "kind": "industrial", "pool": "furniture", "doorSide": "S", "altDoor": "E"},
+            {"id": "kt_31_sunbeam", "name": "日昇中心 Sunbeam Ctr", "x": 995, "y": 60, "w": 545, "h": 315, "kind": "industrial", "pool": "furniture", "doorSide": "S", "altDoor": "W"},
+            {"id": "kt_31_levertech", "name": "利華科技中心 Levertech Ctr", "x": 995, "y": 460, "w": 545, "h": 155, "sealed": True},
+            {"id": "kt_31_mil_bunker", "name": "★ 翠屏河軍方防疫封鎖哨站", "x": 615, "y": 1255, "w": 370, "h": 270, "kind": "armory", "pool": "gunshop", "isRare": True, "doorSide": "N", "altDoor": "W"},
+        ],
+        "extraObstacles": [
+            {"x": 30, "y": 1055, "w": 380, "h": 130, "blocksBullets": False},
+            {"x": 580, "y": 1055, "w": 440, "h": 130, "blocksBullets": False},
+            {"x": 1190, "y": 1055, "w": 380, "h": 130, "blocksBullets": False},
+            {"x": 455, "y": 1015, "w": 80, "h": 26, "blocksBullets": False},
+            {"x": 1065, "y": 1205, "w": 80, "h": 26, "blocksBullets": False},
+        ],
+        "alleyLoot": [
+            {"id": "al_31_1", "x": 280, "y": 352, "pool": "supermarket", "buildingName": "華富工貿冷巷"},
+            {"id": "al_31_2", "x": 1280, "y": 418, "pool": "furniture", "buildingName": "利華科技冷巷"},
+            {"id": "al_31_3", "x": 230, "y": 1365, "pool": "pharmacy", "buildingName": "翠屏河花園涼亭"},
+            {"id": "al_31_4", "x": 1330, "y": 1365, "pool": "ruins", "buildingName": "翠屏河畔物資箱"},
+        ],
+        "roadSpots": [
+            (690, 240, False), (860, 470, False), (220, 695, True), (1170, 865, True),
+        ],
+    },
+}
+
+
 def generate_zone_layout(gx: int, gy: int, session_seed: int = 0xDF2026):
-    """Deterministic 4-lane main street & weighted shop layout shared bit-for-bit with world.js"""
-    if gx == 0 and gy == 0:
+    """Deterministic 8-sector Kwun Tong layout shared bit-for-bit with world.js"""
+    if gx == OUTPOST_X and gy == OUTPOST_Y:
         return {"isOutpost": True, "buildings": [], "walls": [], "lootSpots": []}
 
     s_seed = session_seed & 0xFFFFFFFF
     seed = ((gx * 73856093) ^ (gy * 19349663) ^ s_seed) & 0xFFFFFFFF
     rand = create_lcg(seed)
+    secret_armory_id = get_secret_armory_building_id(s_seed)
 
-    quadrants = [
-        {"qx": 0, "qy": 0, "bx": 60, "by": 60, "bw": 490, "bh": 490, "doorSide": "S"},
-        {"qx": 1, "qy": 0, "bx": 1050, "by": 60, "bw": 490, "bh": 490, "doorSide": "S"},
-        {"qx": 0, "qy": 1, "bx": 60, "by": 1050, "bw": 490, "bh": 490, "doorSide": "N"},
-        {"qx": 1, "qy": 1, "bx": 1050, "by": 1050, "bw": 490, "bh": 490, "doorSide": "N"},
-    ]
+    bp = SECTOR_BLUEPRINTS.get(f"{gx},{gy}", SECTOR_BLUEPRINTS["1,0"])
 
     buildings = []
     walls = []
     obstacles = []
     loot_spots = []
     wall_t = 22
-    door_w = 96
+    door_w = 92
 
     def add_wall(wx, wy, ww, wh):
         if ww <= 2 or wh <= 2:
             return
         walls.append({"x": js_round(wx), "y": js_round(wy), "w": js_round(ww), "h": js_round(wh)})
 
-    for idx, q in enumerate(quadrants):
-        shop_roll = rand()
-        sinfo = roll_shop_def(shop_roll)
-        bx = q["bx"]
-        by = q["by"]
-        bw = q["bw"]
-        bh = q["bh"]
-        door_side = q["doorSide"]
-        alt_door = "E" if q["qx"] == 0 else "W"
+    for idx, b_spec in enumerate(bp["buildings"]):
+        bx = b_spec["x"]
+        by = b_spec["y"]
+        bw = b_spec["w"]
+        bh = b_spec["h"]
 
-        if sinfo["type"] == "ruins":
+        if b_spec.get("sealed"):
+            add_wall(bx, by, bw, bh)
             buildings.append({
-                "id": f"b_{gx}_{gy}_{idx}",
+                "id": b_spec["id"],
                 "x": bx, "y": by, "w": bw, "h": bh,
-                "type": "ruins", "name": sinfo["name"], "lootPool": "ruins",
+                "type": "sealed", "name": f"{b_spec['name']} [封閘]", "lootPool": "ruins",
             })
-            add_wall(bx + 20, by + 20, 170, wall_t)
-            add_wall(bx + 20, by + 42, wall_t, 150)
-            add_wall(bx + bw - 190, by + bh - 42, 170, wall_t)
-            obstacles.append({"x": bx + 180, "y": by + 170, "w": 88, "h": 44})
-            obstacles.append({"x": bx + 130, "y": by + 310, "w": 72, "h": 28})
-            obstacles.append({"x": bx + 310, "y": by + 140, "w": 28, "h": 72})
-            for s_i in range(3):
-                lx = bx + 70 + rand() * (bw - 140)
-                ly = by + 70 + rand() * (bh - 140)
+            continue
+
+        is_secret_armory = b_spec["id"] == secret_armory_id
+        kind = "armory" if is_secret_armory else b_spec["kind"]
+        pool = "gunshop" if is_secret_armory else b_spec["pool"]
+        b_name = f"★ {b_spec['name']} [秘密軍火倉]" if is_secret_armory else b_spec["name"]
+        is_rare = bool(b_spec.get("isRare") or is_secret_armory)
+
+        if kind == "ruins":
+            buildings.append({
+                "id": b_spec["id"],
+                "x": bx, "y": by, "w": bw, "h": bh,
+                "type": "ruins", "name": b_name, "lootPool": "ruins",
+            })
+            add_wall(bx + 16, by + 16, min(130, int(bw * 0.36)), wall_t)
+            add_wall(bx + 16, by + 38, wall_t, min(110, int(bh * 0.35)))
+            w_bot = min(140, int(bw * 0.38))
+            add_wall(bx + bw - w_bot - 16, by + bh - 38, w_bot, wall_t)
+
+            veh_w = min(88, bw - 80)
+            obstacles.append({"x": bx + int(bw * 0.35), "y": by + int(bh * 0.42), "w": veh_w, "h": 44})
+            obstacles.append({"x": bx + 44, "y": by + bh - 76, "w": 68, "h": 26})
+
+            ruin_anchors = [
+                (bx + bw - 48, by + 54),
+                (bx + bw - 48, by + int(bh * 0.64)),
+            ]
+            for s_i in range(2):
+                base = ruin_anchors[s_i]
+                lx = js_round((base[0] + (rand() - 0.5) * 12.0) * 10) / 10.0
+                ly = js_round((base[1] + (rand() - 0.5) * 12.0) * 10) / 10.0
                 loot_spots.append({
                     "id": f"loot_{gx}_{gy}_{idx}_{s_i}",
-                    "x": round(lx, 1), "y": round(ly, 1),
-                    "pool": "ruins", "buildingName": sinfo["name"],
+                    "x": lx, "y": ly,
+                    "pool": "ruins", "buildingName": b_name,
                 })
             continue
 
+        door_side = b_spec.get("doorSide", "S")
+        alt_door = b_spec.get("altDoor", "E")
+
         buildings.append({
-            "id": f"b_{gx}_{gy}_{idx}",
+            "id": b_spec["id"],
             "x": bx, "y": by, "w": bw, "h": bh,
-            "type": sinfo["type"], "name": sinfo["name"], "lootPool": sinfo["lootPool"],
+            "type": kind, "name": b_name, "lootPool": pool,
         })
 
-        if door_side == "N":
-            mid = bx + bw * 0.5
+        if door_side == "N" or alt_door == "N":
+            mid = bx + int(bw * 0.5)
             add_wall(bx, by, mid - door_w / 2 - bx, wall_t)
             add_wall(mid + door_w / 2, by, bx + bw - (mid + door_w / 2), wall_t)
         else:
             add_wall(bx, by, bw, wall_t)
 
-        if door_side == "S":
-            mid = bx + bw * 0.5
+        if door_side == "S" or alt_door == "S":
+            mid = bx + int(bw * 0.5)
             add_wall(bx, by + bh - wall_t, mid - door_w / 2 - bx, wall_t)
             add_wall(mid + door_w / 2, by + bh - wall_t, bx + bw - (mid + door_w / 2), wall_t)
         else:
             add_wall(bx, by + bh - wall_t, bw, wall_t)
 
-        if alt_door == "W":
-            mid = by + bh * 0.5
+        if door_side == "W" or alt_door == "W":
+            mid = by + int(bh * 0.55)
             add_wall(bx, by, wall_t, mid - door_w / 2 - by)
             add_wall(bx, mid + door_w / 2, wall_t, by + bh - (mid + door_w / 2))
         else:
             add_wall(bx, by, wall_t, bh)
 
-        if alt_door == "E":
-            mid = by + bh * 0.5
+        if door_side == "E" or alt_door == "E":
+            mid = by + int(bh * 0.55)
             add_wall(bx + bw - wall_t, by, wall_t, mid - door_w / 2 - by)
             add_wall(bx + bw - wall_t, mid + door_w / 2, wall_t, by + bh - (mid + door_w / 2))
         else:
             add_wall(bx + bw - wall_t, by, wall_t, bh)
 
-        back_y = (by + 150) if door_side == "S" else (by + bh - 150)
-        back_door_x = bx + int(bw * 0.68)
-        add_wall(bx + wall_t, back_y - 9, back_door_x - 44 - (bx + wall_t), 18)
-        add_wall(back_door_x + 44, back_y - 9, bx + bw - wall_t - (back_door_x + 44), 18)
+        main_top = by + wall_t + 20
+        main_bot = by + bh - wall_t - 20
+        if bh >= 305 and door_side not in ("E", "W"):
+            back_depth = int(bh * 0.3)
+            back_y = (by + back_depth) if door_side == "S" else (by + bh - back_depth)
+            back_door_x = bx + int(bw * 0.66)
+            if door_side == "S" and alt_door != "N":
+                add_wall(bx + wall_t, back_y - 9, back_door_x - 42 - (bx + wall_t), 18)
+                add_wall(back_door_x + 42, back_y - 9, bx + bw - wall_t - (back_door_x + 42), 18)
+                main_top = back_y + 18
+                obstacles.append({"x": bx + 48, "y": by + 30, "w": 46, "h": 34})
+                obstacles.append({"x": bx + bw - 88, "y": by + 30, "w": 40, "h": 36})
+            elif door_side == "N" and alt_door != "S":
+                add_wall(bx + wall_t, back_y - 9, back_door_x - 42 - (bx + wall_t), 18)
+                add_wall(back_door_x + 42, back_y - 9, bx + bw - wall_t - (back_door_x + 42), 18)
+                main_bot = back_y - 18
+                obstacles.append({"x": bx + 48, "y": by + bh - 64, "w": 46, "h": 34})
+                obstacles.append({"x": bx + bw - 88, "y": by + bh - 64, "w": 40, "h": 36})
 
-        main_top = (back_y + 22) if door_side == "S" else (by + wall_t + 22)
-        counter_y = (by + bh - 115) if door_side == "S" else (by + 82)
+        hall_h = main_bot - main_top
+        left_x = bx + 54
+        right_x = bx + bw - 176
 
-        stype = sinfo["type"]
-        if stype == "supermarket":
+        if kind == "armory":
             obstacles.extend([
-                {"x": bx + 65, "y": main_top + 34, "w": 132, "h": 32},
-                {"x": bx + 275, "y": main_top + 34, "w": 132, "h": 32},
-                {"x": bx + 65, "y": main_top + 125, "w": 132, "h": 32},
-                {"x": bx + 280, "y": counter_y, "w": 122, "h": 34},
+                {"x": left_x, "y": main_top + 14, "w": 120, "h": 32},
+                {"x": right_x, "y": main_top + 14, "w": 120, "h": 32},
+                {"x": bx + int(bw * 0.34), "y": main_top + int(hall_h * 0.56), "w": 126, "h": 34},
             ])
-        elif stype == "gunshop":
+            if bw >= 650:
+                obstacles.extend([
+                    {"x": bx + 230, "y": main_top + int(hall_h * 0.52), "w": 72, "h": 24},
+                    {"x": bx + 520, "y": main_top + int(hall_h * 0.52), "w": 72, "h": 24},
+                ])
+        elif kind == "medical":
             obstacles.extend([
-                {"x": bx + 180, "y": counter_y, "w": 130, "h": 36},
-                {"x": bx + 55, "y": main_top + 28, "w": 124, "h": 34},
-                {"x": bx + 305, "y": main_top + 28, "w": 124, "h": 34},
-                {"x": bx + 70, "y": counter_y + 4, "w": 72, "h": 28},
+                {"x": left_x, "y": main_top + 18, "w": 114, "h": 46},
+                {"x": right_x, "y": main_top + 18, "w": 122, "h": 30},
+                {"x": right_x - 10, "y": main_bot - 48, "w": 120, "h": 32},
             ])
-        elif stype == "toystore":
+        elif kind == "restaurant":
             obstacles.extend([
-                {"x": bx + 62, "y": main_top + 36, "w": 108, "h": 40},
-                {"x": bx + 312, "y": main_top + 36, "w": 108, "h": 40},
-                {"x": bx + 290, "y": counter_y, "w": 122, "h": 34},
+                {"x": left_x + 8, "y": main_top + 16, "w": 68, "h": min(112, hall_h - 36)},
+                {"x": left_x + 82, "y": main_top + 30, "w": 26, "h": 26},
+                {"x": right_x - 6, "y": main_top + 18, "w": 122, "h": 34},
             ])
-        elif stype == "pharmacy":
+        elif kind == "commercial":
             obstacles.extend([
-                {"x": bx + 58, "y": main_top + 32, "w": 118, "h": 48},
-                {"x": bx + 295, "y": main_top + 34, "w": 132, "h": 32},
-                {"x": bx + 285, "y": counter_y, "w": 122, "h": 34},
+                {"x": left_x, "y": main_top + 18, "w": 106, "h": 38},
+                {"x": right_x + 10, "y": main_top + 18, "w": 106, "h": 38},
             ])
+            if hall_h >= 150:
+                obstacles.append({"x": right_x, "y": main_bot - 48, "w": 118, "h": 32})
         else:
-            tbl_x = bx + 305
-            tbl_y = main_top + 42
             obstacles.extend([
-                {"x": bx + 38, "y": main_top + 18, "w": 108, "h": 146},
-                {"x": tbl_x, "y": tbl_y, "w": 76, "h": 132},
-                {"x": tbl_x - 36, "y": tbl_y + 24, "w": 28, "h": 28},
-                {"x": tbl_x + 82, "y": tbl_y + 28, "w": 28, "h": 28},
-                {"x": tbl_x + 80, "y": tbl_y + 88, "w": 28, "h": 28},
-                {"x": bx + 52, "y": counter_y + 12, "w": 136, "h": 42},
+                {"x": left_x, "y": main_top + 16, "w": 124, "h": 30},
+                {"x": right_x, "y": main_top + 16, "w": 122, "h": 36},
             ])
+            if hall_h >= 170:
+                obstacles.append({"x": left_x, "y": main_bot - 52, "w": 118, "h": 32})
 
-        sink_y = (by + 34) if door_side == "S" else (by + bh - 68)
-        obstacles.append({"x": bx + 56, "y": sink_y, "w": 48, "h": 36})
-        obstacles.append({"x": bx + bw - 92, "y": sink_y, "w": 42, "h": 38})
-
-        spot_count = 5 if stype == "gunshop" else (3 + int(rand() * 2))
+        spot_count = 4 if is_rare else 3
+        anchor_pts = [
+            (bx + 44, main_bot - 22),
+            (bx + bw - 44, main_bot - 22),
+            (bx + int(bw * 0.5), main_top + int(hall_h * 0.45)),
+            (bx + int(bw * 0.5), by + 44),
+        ]
         for s_i in range(spot_count):
-            lx = bx + 55 + rand() * (bw - 110)
-            ly = by + 55 + rand() * (bh - 110)
+            base = anchor_pts[s_i % len(anchor_pts)]
+            jx = (rand() - 0.5) * 24.0
+            jy = (rand() - 0.5) * 18.0
+            lx = js_round(max(bx + 36, min(bx + bw - 36, base[0] + jx)) * 10) / 10.0
+            ly = js_round(max(by + 36, min(by + bh - 36, base[1] + jy)) * 10) / 10.0
             loot_spots.append({
                 "id": f"loot_{gx}_{gy}_{idx}_{s_i}",
-                "x": round(lx, 1), "y": round(ly, 1),
-                "pool": sinfo["lootPool"], "buildingName": sinfo["name"],
+                "x": lx, "y": ly,
+                "pool": pool, "buildingName": b_name,
             })
 
+    for eo in bp.get("extraObstacles", []):
+        if eo.get("blocksBullets"):
+            add_wall(eo["x"], eo["y"], eo["w"], eo["h"])
+        else:
+            obstacles.append({
+                "x": js_round(eo["x"]),
+                "y": js_round(eo["y"]),
+                "w": js_round(eo["w"]),
+                "h": js_round(eo["h"]),
+            })
+
+    for al in bp.get("alleyLoot", []):
+        loot_spots.append({
+            "id": al["id"],
+            "x": al["x"],
+            "y": al["y"],
+            "pool": al["pool"],
+            "buildingName": al["buildingName"],
+        })
+
     p_rand = create_lcg((seed ^ 0x55AA7711) & 0xFFFFFFFF)
-    road_spots = [
-        (645, 180, False), (895, 360, False), (650, 1160, False), (890, 1350, False),
-        (180, 648, True), (370, 892, True), (1150, 648, True), (1350, 890, True),
-    ]
-    for sx, sy, horiz in road_spots:
+    for sx, sy, horiz in bp.get("roadSpots", []):
         r = p_rand()
-        if r < 0.60:
+        if r < 0.58:
             _ = int(p_rand() * 3)
             obstacles.append({"x": sx, "y": sy, "w": 94 if horiz else 46, "h": 46 if horiz else 94})
-        elif r < 0.85:
+        elif r < 0.84:
             obstacles.append({"x": sx, "y": sy, "w": 76 if horiz else 30, "h": 30 if horiz else 76})
         _ = p_rand()
 
@@ -241,6 +494,21 @@ def generate_zone_layout(gx: int, gy: int, session_seed: int = 0xDF2026):
 
 def resolve_circle_walls(x: float, y: float, r: float, walls: list):
     for w in walls:
+        if w["x"] <= x <= w["x"] + w["w"] and w["y"] <= y <= w["y"] + w["h"]:
+            dl = x - w["x"]
+            dr = w["x"] + w["w"] - x
+            dt = y - w["y"]
+            db = w["y"] + w["h"] - y
+            m = min(dl, dr, dt, db)
+            if m == dl:
+                x = w["x"] - r
+            elif m == dr:
+                x = w["x"] + w["w"] + r
+            elif m == dt:
+                y = w["y"] - r
+            else:
+                y = w["y"] + w["h"] + r
+            continue
         cx = max(w["x"], min(x, w["x"] + w["w"]))
         cy = max(w["y"], min(y, w["y"] + w["h"]))
         dx = x - cx
@@ -299,9 +567,72 @@ ZOMBIE_TYPES = {
 # ============================================================================
 class MarketplaceDB:
     def __init__(self, db_path: Path):
-        self.conn = sqlite3.connect(str(db_path))
-        self.conn.row_factory = sqlite3.Row
-        self._init_schema()
+        self.db_path = db_path
+        self.use_sqlite = HAS_SQLITE
+        if self.use_sqlite:
+            self.conn = sqlite3.connect(str(db_path))
+            self.conn.row_factory = sqlite3.Row
+            self._init_schema()
+        else:
+            self.json_path = db_path.with_suffix(".json")
+            self.listings = []
+            self.payouts = []
+            self.next_id = 1
+            self._load_json()
+
+    def _seed_data(self):
+        return [
+            ("npc_nastya", "Nastya_Supply", {"itemId": "ammo_9mm", "name": "9mm Handgun Rounds", "category": "ammo", "qty": 60, "rarity": "common"}, 75),
+            ("npc_nastya", "Nastya_Supply", {"itemId": "ammo_12g", "name": "12 Gauge Shells", "category": "ammo", "qty": 32, "rarity": "common"}, 95),
+            ("npc_miller", "Sgt_Miller", {"itemId": "ammo_556", "name": "5.56mm Rifle Rounds", "category": "ammo", "qty": 90, "rarity": "uncommon"}, 165),
+            ("npc_miller", "Sgt_Miller", {"itemId": "wpn_shotgun", "name": "M870 Pump Shotgun", "category": "weapon", "qty": 1, "rarity": "uncommon"}, 320),
+            ("npc_miller", "Sgt_Miller", {"itemId": "wpn_mp5", "name": "HK MP5 Submachine Gun", "category": "weapon", "qty": 1, "rarity": "uncommon"}, 420),
+            ("npc_vance", "Doc_Vance", {"itemId": "med_bandage", "name": "Sterile Bandages", "category": "medical", "qty": 2, "rarity": "common"}, 80),
+            ("npc_vance", "Doc_Vance", {"itemId": "med_medkit", "name": "First Aid Kit", "category": "medical", "qty": 1, "rarity": "rare"}, 210),
+            ("npc_chef", "Diner_Cook", {"itemId": "food_beans", "name": "Canned Baked Beans", "category": "food", "qty": 2, "rarity": "common"}, 65),
+            ("npc_chef", "Diner_Cook", {"itemId": "food_mre", "name": "Military MRE Ration", "category": "food", "qty": 1, "rarity": "uncommon"}, 140),
+            ("npc_runner", "RedZone_Ghost", {"itemId": "wpn_fireaxe", "name": "Firefighter Axe", "category": "weapon", "qty": 1, "rarity": "uncommon"}, 260),
+            ("npc_runner", "RedZone_Ghost", {"itemId": "arm_kevlar", "name": "Police Kevlar Vest", "category": "armor", "qty": 1, "durability": 120, "maxDurability": 120, "rarity": "rare"}, 480),
+            ("npc_runner", "RedZone_Ghost", {"itemId": "wpn_m4", "name": "M4A1 Assault Carbine", "category": "weapon", "qty": 1, "rarity": "rare"}, 850),
+            ("npc_hunter", "SecronomHunter", {"itemId": "wpn_katana", "name": "Nodachi Katana", "category": "weapon", "qty": 1, "rarity": "rare"}, 720),
+            ("npc_hunter", "SecronomHunter", {"itemId": "wpn_chainsaw", "name": "Grinder Ripper Saw", "category": "weapon", "qty": 1, "rarity": "epic"}, 1450),
+            ("npc_hunter", "SecronomHunter", {"itemId": "arm_exomesh", "name": "Secronom Tactical Mesh", "category": "armor", "qty": 1, "durability": 220, "maxDurability": 220, "rarity": "epic"}, 1650),
+        ]
+
+    def _load_json(self):
+        if self.json_path.exists():
+            try:
+                data = json.loads(self.json_path.read_text(encoding="utf-8"))
+                self.listings = data.get("listings", [])
+                self.payouts = data.get("payouts", [])
+                self.next_id = int(data.get("next_id", 1))
+            except Exception:
+                self.listings = []
+                self.payouts = []
+                self.next_id = 1
+        if not self.listings:
+            now = int(time.time())
+            for token, sname, item, price in self._seed_data():
+                self.listings.append({
+                    "id": self.next_id,
+                    "sellerToken": token,
+                    "sellerName": sname,
+                    "item": item,
+                    "category": item["category"],
+                    "price": price,
+                    "createdAt": now,
+                })
+                self.next_id += 1
+            self._save_json()
+
+    def _save_json(self):
+        try:
+            self.json_path.write_text(
+                json.dumps({"listings": self.listings, "payouts": self.payouts, "next_id": self.next_id}),
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
 
     def _init_schema(self):
         cur = self.conn.cursor()
@@ -334,25 +665,8 @@ class MarketplaceDB:
 
     def _seed_initial_listings(self):
         now = int(time.time())
-        seeds = [
-            ("npc_nastya", "Nastya_Supply", {"itemId": "ammo_9mm", "name": "9mm Handgun Rounds", "category": "ammo", "qty": 60, "rarity": "common"}, 75),
-            ("npc_nastya", "Nastya_Supply", {"itemId": "ammo_12g", "name": "12 Gauge Shells", "category": "ammo", "qty": 32, "rarity": "common"}, 95),
-            ("npc_miller", "Sgt_Miller", {"itemId": "ammo_556", "name": "5.56mm Rifle Rounds", "category": "ammo", "qty": 90, "rarity": "uncommon"}, 165),
-            ("npc_miller", "Sgt_Miller", {"itemId": "wpn_shotgun", "name": "M870 Pump Shotgun", "category": "weapon", "qty": 1, "rarity": "uncommon"}, 320),
-            ("npc_miller", "Sgt_Miller", {"itemId": "wpn_mp5", "name": "HK MP5 Submachine Gun", "category": "weapon", "qty": 1, "rarity": "uncommon"}, 420),
-            ("npc_vance", "Doc_Vance", {"itemId": "med_bandage", "name": "Sterile Bandages", "category": "medical", "qty": 2, "rarity": "common"}, 80),
-            ("npc_vance", "Doc_Vance", {"itemId": "med_medkit", "name": "First Aid Kit", "category": "medical", "qty": 1, "rarity": "rare"}, 210),
-            ("npc_chef", "Diner_Cook", {"itemId": "food_beans", "name": "Canned Baked Beans", "category": "food", "qty": 2, "rarity": "common"}, 65),
-            ("npc_chef", "Diner_Cook", {"itemId": "food_mre", "name": "Military MRE Ration", "category": "food", "qty": 1, "rarity": "uncommon"}, 140),
-            ("npc_runner", "RedZone_Ghost", {"itemId": "wpn_fireaxe", "name": "Firefighter Axe", "category": "weapon", "qty": 1, "rarity": "uncommon"}, 260),
-            ("npc_runner", "RedZone_Ghost", {"itemId": "arm_kevlar", "name": "Police Kevlar Vest", "category": "armor", "qty": 1, "durability": 120, "maxDurability": 120, "rarity": "rare"}, 480),
-            ("npc_runner", "RedZone_Ghost", {"itemId": "wpn_m4", "name": "M4A1 Assault Carbine", "category": "weapon", "qty": 1, "rarity": "rare"}, 850),
-            ("npc_hunter", "SecronomHunter", {"itemId": "wpn_katana", "name": "Nodachi Katana", "category": "weapon", "qty": 1, "rarity": "rare"}, 720),
-            ("npc_hunter", "SecronomHunter", {"itemId": "wpn_chainsaw", "name": "Grinder Ripper Saw", "category": "weapon", "qty": 1, "rarity": "epic"}, 1450),
-            ("npc_hunter", "SecronomHunter", {"itemId": "arm_exomesh", "name": "Secronom Tactical Mesh", "category": "armor", "qty": 1, "durability": 220, "maxDurability": 220, "rarity": "epic"}, 1650),
-        ]
         cur = self.conn.cursor()
-        for token, sname, item, price in seeds:
+        for token, sname, item, price in self._seed_data():
             cur.execute(
                 "INSERT INTO market_listings (seller_token, seller_name, item_json, category, price, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                 (token, sname, json.dumps(item), item["category"], price, now),
@@ -360,6 +674,11 @@ class MarketplaceDB:
         self.conn.commit()
 
     def get_listings(self, category: str = "all"):
+        if not self.use_sqlite:
+            items = self.listings
+            if category and category != "all":
+                items = [r for r in items if r["category"] == category]
+            return sorted(items, key=lambda r: (r["createdAt"], r["id"]), reverse=True)[:120]
         cur = self.conn.cursor()
         if category and category != "all":
             cur.execute(
@@ -385,6 +704,20 @@ class MarketplaceDB:
     def add_listing(self, seller_token: str, seller_name: str, item: dict, price: int):
         now = int(time.time())
         cat = item.get("category", "misc")
+        if not self.use_sqlite:
+            lid = self.next_id
+            self.next_id += 1
+            self.listings.append({
+                "id": lid,
+                "sellerToken": seller_token,
+                "sellerName": seller_name,
+                "item": item,
+                "category": cat,
+                "price": price,
+                "createdAt": now,
+            })
+            self._save_json()
+            return lid
         cur = self.conn.cursor()
         cur.execute(
             "INSERT INTO market_listings (seller_token, seller_name, item_json, category, price, created_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -394,6 +727,19 @@ class MarketplaceDB:
         return cur.lastrowid
 
     def pop_listing(self, listing_id: int):
+        if not self.use_sqlite:
+            for i, r in enumerate(self.listings):
+                if r["id"] == listing_id:
+                    self.listings.pop(i)
+                    self._save_json()
+                    return {
+                        "id": r["id"],
+                        "sellerToken": r["sellerToken"],
+                        "sellerName": r["sellerName"],
+                        "item": r["item"],
+                        "price": r["price"],
+                    }
+            return None
         cur = self.conn.cursor()
         cur.execute("SELECT * FROM market_listings WHERE id = ?", (listing_id,))
         row = cur.fetchone()
@@ -412,6 +758,16 @@ class MarketplaceDB:
     def queue_payout(self, seller_token: str, buyer_name: str, item_name: str, amount: int):
         if seller_token.startswith("npc_"):
             return
+        if not self.use_sqlite:
+            self.payouts.append({
+                "sellerToken": seller_token,
+                "buyerName": buyer_name,
+                "itemName": item_name,
+                "amount": amount,
+                "createdAt": int(time.time()),
+            })
+            self._save_json()
+            return
         cur = self.conn.cursor()
         cur.execute(
             "INSERT INTO seller_payouts (seller_token, buyer_name, item_name, amount, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -420,6 +776,16 @@ class MarketplaceDB:
         self.conn.commit()
 
     def claim_payouts(self, seller_token: str):
+        if not self.use_sqlite:
+            claimed = [
+                {"buyerName": r["buyerName"], "itemName": r["itemName"], "amount": r["amount"]}
+                for r in self.payouts
+                if r["sellerToken"] == seller_token
+            ]
+            if claimed:
+                self.payouts = [r for r in self.payouts if r["sellerToken"] != seller_token]
+                self._save_json()
+            return claimed
         cur = self.conn.cursor()
         cur.execute("SELECT * FROM seller_payouts WHERE seller_token = ?", (seller_token,))
         rows = cur.fetchall()
@@ -440,8 +806,9 @@ class ZoneRoom:
         self.gx = gx
         self.gy = gy
         self.key = f"{gx},{gy}"
-        self.tier = gx + gy
-        self.has_dog_pack = ((gx * 3 + gy * 5) % 3 == 0)
+        meta = SECTOR_META.get(self.key, {"tier": 1, "hasDogPack": False})
+        self.tier = meta["tier"]
+        self.has_dog_pack = meta["hasDogPack"]
         self.layout = generate_zone_layout(gx, gy, session_seed)
         self.aggro = 8.0
         self.zombies = {}
@@ -488,24 +855,43 @@ class ZoneRoom:
         if ztype is None:
             ztype = self._pick_zombie_type(self.aggro >= 82)
         zdef = ZOMBIE_TYPES[ztype]
+        rad = zdef["radius"]
 
         if pos:
             zx, zy = pos
         elif edge:
-            side = random.randint(0, 3)
+            valid_sides = []
+            if self.gy > 0:
+                valid_sides.append(0)  # North road
+            if self.gy < MAX_GRID_Y:
+                valid_sides.append(1)  # South road
+            if self.gx > 0:
+                valid_sides.append(2)  # West road
+            if self.gx < MAX_GRID_X:
+                valid_sides.append(3)  # East road
+            side = random.choice(valid_sides) if valid_sides else random.randint(0, 3)
             if side == 0:
-                zx, zy = random.uniform(595, 1005), 35
+                zx, zy = random.uniform(665, 935), 38
             elif side == 1:
-                zx, zy = random.uniform(595, 1005), WORLD_SIZE - 35
+                zx, zy = random.uniform(665, 935), WORLD_SIZE - 38
             elif side == 2:
-                zx, zy = 35, random.uniform(595, 1005)
+                zx, zy = 38, random.uniform(665, 935)
             else:
-                zx, zy = WORLD_SIZE - 35, random.uniform(595, 1005)
+                zx, zy = WORLD_SIZE - 38, random.uniform(665, 935)
         else:
-            zx = random.uniform(90, WORLD_SIZE - 90)
-            zy = random.uniform(90, WORLD_SIZE - 90)
+            zx, zy = 800.0, 800.0
+            for _ in range(16):
+                cx = random.uniform(80, WORLD_SIZE - 80)
+                cy = random.uniform(80, WORLD_SIZE - 80)
+                blocked = any(
+                    (w["x"] - rad <= cx <= w["x"] + w["w"] + rad) and (w["y"] - rad <= cy <= w["y"] + w["h"] + rad)
+                    for w in self.layout["walls"]
+                )
+                zx, zy = cx, cy
+                if not blocked:
+                    break
 
-        zx, zy = resolve_circle_walls(zx, zy, zdef["radius"], self.layout["walls"])
+        zx, zy = resolve_circle_walls(zx, zy, rad, self.layout["walls"])
         hp_scale = 1.0 + max(0, self.tier - 1) * 0.14
         max_hp = int(zdef["hp"] * hp_scale)
 
@@ -745,7 +1131,7 @@ class PlayerClient:
         self.name = f"Survivor_{pid[-4:]}"
         self.profession = "soldier"
         self.level = 1
-        self.zone = "0,0"
+        self.zone = OUTPOST_KEY
         self.x = 800.0
         self.y = 800.0
         self.angle = 0.0
@@ -783,9 +1169,11 @@ class GameServer:
     def get_zone(self, zone_key: str) -> ZoneRoom:
         if zone_key not in self.zones:
             try:
-                gx, gy = [max(0, min(MAX_GRID, int(v))) for v in zone_key.split(",")]
+                parts = zone_key.split(",")
+                gx = max(0, min(MAX_GRID_X, int(parts[0])))
+                gy = max(0, min(MAX_GRID_Y, int(parts[1])))
             except Exception:
-                gx, gy = 0, 0
+                gx, gy = OUTPOST_X, OUTPOST_Y
             zone_key = f"{gx},{gy}"
             if zone_key not in self.zones:
                 self.zones[zone_key] = ZoneRoom(gx, gy, self.session_seed)
@@ -901,7 +1289,7 @@ class GameServer:
             client.name = str(msg.get("name") or client.name)[:22]
             client.profession = str(msg.get("profession") or "soldier")
             client.level = int(msg.get("level") or 1)
-            client.zone = str(msg.get("zone") or "0,0")
+            client.zone = str(msg.get("zone") or OUTPOST_KEY)
             self.get_zone(client.zone)
 
             payouts = self.db.claim_payouts(client.token)
@@ -915,8 +1303,8 @@ class GameServer:
             })
             self.broadcast_all({
                 "type": "radio",
-                "sender": "OUTPOST RADIO",
-                "text": f"{client.name} connected to Fairview Radio Network.",
+                "sender": "KOHO RADIO",
+                "text": f"{client.name} 已連上觀塘 KOHO 倖存者無線電頻道。",
                 "system": True,
             })
 
@@ -934,7 +1322,7 @@ class GameServer:
 
         elif mtype == "enter_zone":
             old_zone = client.zone
-            new_zone = str(msg.get("zone", "0,0"))
+            new_zone = str(msg.get("zone", OUTPOST_KEY))
             room = self.get_zone(new_zone)
             client.zone = room.key
             client.x = float(msg.get("x", 800))

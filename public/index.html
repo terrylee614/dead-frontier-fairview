@@ -86,9 +86,9 @@
   <!-- Compact Dark Horror Top-Right Strip (Zone, Aggro, Outpost & Hitbox Controls) -->
   <header class="hud-topright-bar">
     <div class="tr-zone">
-      <span id="hud-zone-name" class="zone-name">NASTYA'S HOLDOUT</span>
+      <span id="hud-zone-name" class="zone-name">📍KOHO 安全據點 (鴻圖道)</span>
       <span id="hud-zone-badge" class="zone-badge">SAFE</span>
-      <span id="hud-loot-rem" class="zone-badge" style="color:#c99b42">📦 安全區</span>
+      <span id="hud-loot-rem" class="zone-badge" style="color:#4cc9f0">📦 KOHO 補給基地</span>
     </div>
 
     <div class="tr-aggro" title="持續開槍噪音會推高 Aggro，超過紅線時有機會引爆屍潮；近戰武器幾乎零噪音！">
@@ -97,7 +97,7 @@
     </div>
 
     <nav class="top-actions">
-      <button id="btn-deploy-quick" class="hud-btn btn-deploy" onclick="DF_UI.quickDeployOrInfo()">🚪 進入公寓街區 [1,0]</button>
+      <button id="btn-deploy-quick" class="hud-btn btn-deploy" onclick="DF_UI.quickDeployOrInfo()">🚪 出發巧明街 [1,0]</button>
       <button class="hud-btn" onclick="DF_UI.togglePanel('inventory')">🎒 背包 <kbd>I</kbd></button>
       <button class="hud-btn" onclick="DF_UI.togglePanel('market')">📈 市場</button>
       <button class="hud-btn" onclick="DF_UI.togglePanel('services')">🏥 服務</button>
@@ -134,7 +134,7 @@
   <!-- Bottom-Right Multiplayer Radio -->
   <aside class="hud-radio-card">
     <div class="radio-header">
-      <span>📻 FAIRVIEW RADIO</span>
+      <span>📻 KOHO SURVIVOR RADIO</span>
       <span id="roster-count" class="roster-pill">1 在線</span>
     </div>
     <div id="radio-log" class="radio-log"></div>
@@ -153,9 +153,9 @@
         <div class="modal-tabs">
           <button class="mtab" data-tab="inventory" onclick="DF_UI.openOutpostTab('inventory')">🎒 背包與倉庫</button>
           <button class="mtab" data-tab="market" onclick="DF_UI.openOutpostTab('market')">📈 玩家交易市場</button>
-          <button class="mtab" data-tab="services" onclick="DF_UI.openOutpostTab('services')">🏥 Outpost 服務</button>
+          <button class="mtab" data-tab="services" onclick="DF_UI.openOutpostTab('services')">🏥 KOHO 基地服務</button>
           <button class="mtab" data-tab="stats" onclick="DF_UI.openOutpostTab('stats')">⭐ 角色與屬性升級</button>
-          <button class="mtab" data-tab="map" onclick="DF_UI.openOutpostTab('map')">🗺️ 城市街區地圖</button>
+          <button class="mtab" data-tab="map" onclick="DF_UI.openOutpostTab('map')">🗺️ 觀塘 8 大街區地圖</button>
         </div>
         <button class="modal-close" onclick="DF_UI.closeAllModals()">✕ 關閉 <kbd>ESC</kbd></button>
       </div>
@@ -166,16 +166,16 @@
             <div class="inv-col">
               <h3>已裝備武器與護甲</h3>
               <div id="inv-equipped" class="equipped-list"></div>
-              <div class="inv-tip">提示：室內窄門與餐枱／床鋪皆為真實物理掩體，低矮傢俬可隔住喪屍越過射擊！</div>
+              <div class="inv-tip">提示：工廈冷巷、巴士死車與翠屏河橋皆為戰術掩體，低矮掩體與明渠水面可隔住喪屍越過射擊！</div>
             </div>
             <div class="inv-col">
               <h3>隨身背包 (<span id="inv-bp-count">0</span> / 16 格)</h3>
               <div id="inv-backpack" class="item-grid"></div>
             </div>
             <div class="inv-col">
-              <h3>Outpost 安全倉庫 (<span id="inv-st-count">0</span> / 32 格)</h3>
+              <h3>KOHO 安全倉庫 (<span id="inv-st-count">0</span> / 32 格)</h3>
               <div id="inv-storage-lock" class="outpost-lock-notice hidden">
-                ⚠️ 必須身處安全區 <b>Nastya's Holdout [0,0]</b> 先可以存取倉庫或出售物資。
+                ⚠️ 必須身處安全區 <b>📍KOHO 安全據點 [1,1]</b> 先可以存取倉庫或出售物資。
               </div>
               <div id="inv-storage" class="item-grid"></div>
             </div>
@@ -195,18 +195,18 @@
             </div>
             <div class="market-wallet">
               隨身現金：<strong>$<span id="mkt-cash">0</span></strong>
-              <span id="mkt-zone-note" class="warn-pill hidden">需返回 Outpost [0,0] 才可買賣</span>
+              <span id="mkt-zone-note" class="warn-pill hidden">需返回 📍KOHO [1,1] 才可買賣</span>
             </div>
           </div>
 
           <div class="market-split">
             <div class="market-listings-wrap">
-              <h3>倖存者交易市場掛單（即時同步 SQLite）</h3>
+              <h3>倖存者交易市場掛單（即時同步伺服器）</h3>
               <div id="market-list" class="market-table"></div>
             </div>
             <div class="market-sell-wrap">
               <h3>上架我嘅背包物品</h3>
-              <p class="muted-sm">將廢墟搜刮返嚟嘅武器、彈藥或貴重品定價放上市場，其他玩家即可購買！</p>
+              <p class="muted-sm">將觀塘工廈與商場搜刮返嚟嘅武器、彈藥或貴重品定價放上市場，其他玩家即可購買！</p>
               <div id="market-sell-items" class="sell-list"></div>
             </div>
           </div>
@@ -214,7 +214,7 @@
 
         <div id="panel-services" class="tab-panel hidden">
           <div id="srv-lock-banner" class="outpost-lock-notice hidden">
-            ⚠️ 你目前身處危險廢墟街區！請由西／北面街道返回 <b>Nastya's Holdout [0,0]</b> 使用安全區服務。
+            ⚠️ 你目前身處危險街區！請沿鴻圖道／基業街／開源道南返回 <b>📍KOHO 安全據點 [1,1]</b> 使用基地服務。
           </div>
           <div class="services-grid" id="services-cards"></div>
         </div>
@@ -235,13 +235,13 @@
         <div id="panel-map" class="tab-panel hidden">
           <div class="map-layout">
             <div>
-              <h3>Fairview 廢墟城市 8×8 街區網格</h3>
-              <p class="muted-sm">越遠離左上角 Nastya's Holdout [0,0]，喪屍變異程度與稀有神裝掉落率越高！</p>
+              <h3>觀塘商貿／工廈區 4×2 八大街區地圖</h3>
+              <p class="muted-sm">由鴻圖道 <b>📍KOHO 安全據點 [1,1]</b> 向北／西／東出發，深入開源道、翠屏河與觀塘港鐵站搜刮神裝！</p>
               <div id="sector-grid" class="sector-grid"></div>
             </div>
             <div class="map-side-info">
               <h3>在線倖存者名單 (Co-op)</h3>
-              <p class="muted-sm">同處一個街區座標 `[X,Y]` 嘅玩家會即時喺同一棟血腥公寓同場作戰！</p>
+              <p class="muted-sm">同處一個觀塘街區座標 `[X,Y]` 嘅玩家會即時喺同一條街道與工廈並肩作戰！</p>
               <div id="online-roster-list" class="roster-list"></div>
             </div>
           </div>
@@ -256,18 +256,18 @@
   <div id="creator-backdrop" class="modal-backdrop hidden">
     <div class="creator-window">
       <div class="creator-hdr">
-        <h2>DEAD FRONTIER // FAIRVIEW 2008</h2>
-        <p>創立倖存者檔案 — 軍人與警員開局即配備經典 <b>Steyr TMP</b> 衝鋒手槍</p>
+        <h2>DEAD FRONTIER // KWUN TONG HOLDOUT</h2>
+        <p>創立倖存者檔案 — 以鴻圖道 <b>📍KOHO</b> 為基地，軍人與警員開局配備經典 <b>Steyr TMP</b></p>
       </div>
       <div class="creator-body">
         <label class="field-lbl">倖存者呼號 (Callsign)</label>
-        <input id="creator-name" class="creator-input" type="text" maxlength="20" value="Survivor_HK" />
+        <input id="creator-name" class="creator-input" type="text" maxlength="20" value="Survivor_KT" />
 
         <label class="field-lbl">揀選起始職業 (Classic Professions)</label>
         <div id="creator-prof-grid" class="prof-grid"></div>
 
         <button class="btn-start-game" onclick="DF_UI.confirmCreateCharacter()">
-          進入 Fairview 開始求生 ➔
+          進入觀塘 KOHO 據點開始求生 ➔
         </button>
       </div>
     </div>

@@ -733,10 +733,32 @@ kbd {
 .stats-rows { display: flex; flex-direction: column; gap: 8px; }
 .stat-item { display: flex; justify-content: space-between; align-items: center; background: #11100f; padding: 9px 12px; border: 1px solid #26221e; }
 
-.map-layout { display: grid; grid-template-columns: 1fr 290px; gap: 18px; }
-.sector-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 10px; }
-.sector-cell { aspect-ratio: 1; border: 1px solid #2b2622; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 800; }
-.sector-cell.current { outline: 2px solid #e5e5e5; }
+.map-layout { display: grid; grid-template-columns: 1fr 270px; gap: 16px; }
+.sector-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
+.sector-cell {
+  min-height: 152px;
+  border: 1px solid #2b2622;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+  text-align: left;
+}
+.sector-cell.current { outline: 2px solid #f5f5f5; box-shadow: 0 0 16px rgba(255, 255, 255, 0.14); }
+.sec-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 10px; font-weight: 800; }
+.sec-coord { font-family: "Courier New", monospace; font-size: 12px; font-weight: 900; }
+.sec-badge { font-size: 9.5px; text-align: right; }
+.sec-title { font-size: 13px; font-weight: 900; color: #f0ece3; line-height: 1.25; }
+.sec-roads { font-size: 10.5px; color: #b8b0a2; }
+.sec-landmarks { font-size: 10.5px; color: #9c9589; line-height: 1.35; }
+.sec-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px; margin-top: 4px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.07); font-size: 10px; font-weight: 700; }
+.sec-loot { color: #ffd166; }
+.sec-loot.safe { color: #4cc9f0; }
+.sec-loot.empty { color: #ff6b6b; }
+.sec-loot.muted { color: #8c867c; }
+.sec-here { color: #ffffff; background: rgba(204, 12, 12, 0.55); padding: 1px 5px; border-radius: 2px; }
+.sec-peers { color: #fff; }
 .roster-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .roster-item { background: var(--bg-card); border: 1px solid #2b2622; padding: 7px 10px; font-size: 12px; display: flex; justify-content: space-between; }
 

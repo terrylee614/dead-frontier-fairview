@@ -4,7 +4,11 @@
 
 window.DF_DATA = {
   WORLD_SIZE: 1600,
-  MAX_GRID: 7, // 0..7 => 8x8 sectors (64 unique city blocks)
+  MAX_GRID_X: 3, // 0..3 => 4 columns (West: Tsun Yip/Wai Yip -> East: Kwun Tong MTR/Tsui Ping River)
+  MAX_GRID_Y: 1, // 0..1 => 2 rows (North: How Ming/MTR -> South: KOHO/Hing Yip/River)
+  MAX_GRID: 3,
+  OUTPOST_X: 1,
+  OUTPOST_Y: 1,
 
   PROFESSIONS: {
     soldier: {
@@ -707,17 +711,92 @@ window.DF_DATA = {
     return { type: "item", item: this.createItemInstance("ammo_9mm", 24) };
   },
 
+  SECTORS: {
+    "0,0": {
+      gx: 0, gy: 0, tier: 2, hasDogPack: true, isOutpost: false,
+      name: "駿業街遊樂場・華鴻區",
+      roads: "駿業街 · 鴻圖道北",
+      landmarks: "🌳駿業街遊樂場 · 🍔Flames · 華鴻工貿 · 威明中心",
+      color: "#c99b42",
+      badge: "TIER 2 中危 · 🐕喪屍犬出沒",
+    },
+    "1,0": {
+      gx: 1, gy: 0, tier: 1, hasDogPack: false, isOutpost: false,
+      name: "巧明街・開聯工廈區",
+      roads: "巧明街 · 鴻圖道中",
+      landmarks: "開聯工業中心 · 創貿廣場 · 富利廣場 · 電訊數碼",
+      color: "#6b9e62",
+      badge: "TIER 1 低危 · 工廈冷巷",
+    },
+    "2,0": {
+      gx: 2, gy: 0, tier: 3, hasDogPack: false, isOutpost: false,
+      name: "開源道北・源成中心區",
+      roads: "開源道大道 · 巧明街東",
+      landmarks: "🍣壽司郎(源成) · 業發工廈1座 · 雙層巴士陣",
+      color: "#d96b27",
+      badge: "TIER 3 高危 · 噴酸屍",
+    },
+    "3,0": {
+      gx: 3, gy: 0, tier: 5, hasDogPack: false, isOutpost: false,
+      name: "觀塘港鐵站・官塘工中死地",
+      roads: "觀塘道高架橋 · 開源道北",
+      landmarks: "🚇觀塘站(警崗軍火) · 官塘工中2期 · ☕翹楚冰室",
+      color: "#a855f7",
+      badge: "TIER 5 死地 · 暴君/NEMESIS",
+    },
+    "0,1": {
+      gx: 0, gy: 1, tier: 1, hasDogPack: true, isOutpost: false,
+      name: "偉業街・海濱工廈區",
+      roads: "偉業街四線大道 · 基業街",
+      landmarks: "🐱巨貓森林(兆富) · One Harbour Sq · 鴻懋工廈",
+      color: "#6b9e62",
+      badge: "TIER 1 低危 · 🐕喪屍犬出沒",
+    },
+    "1,1": {
+      gx: 1, gy: 1, tier: 0, hasDogPack: false, isOutpost: true,
+      name: "📍KOHO 安全據點 (鴻圖道)",
+      roads: "鴻圖道 · 開源道南",
+      landmarks: "📍KOHO基地 · 威利廣場 · 明順大廈 · 帝盛酒店",
+      color: "#4cc9f0",
+      badge: "SAFE ZONE 安全據點",
+    },
+    "2,1": {
+      gx: 2, gy: 1, tier: 2, hasDogPack: false, isOutpost: false,
+      name: "興業街・醫療商貿區",
+      roads: "興業街 · 敬業街",
+      landmarks: "💊盈康醫療店 · 🎲屋棋人桌遊 · 聯合興業 · 寶業",
+      color: "#c99b42",
+      badge: "TIER 2 中危 · 醫療/桌遊",
+    },
+    "3,1": {
+      gx: 3, gy: 1, tier: 4, hasDogPack: false, isOutpost: false,
+      name: "成業街・翠屏河封鎖區",
+      roads: "成業街 · 敬業街 · 翠屏河橋",
+      landmarks: "🌊翠屏河花園雙橋 · 日昇中心 · 🍱秋意 · 華富工貿",
+      color: "#cc1414",
+      badge: "TIER 4 極危 · 暴君封鎖橋",
+    },
+  },
+
+  isOutpostCoord(gx, gy) {
+    return gx === this.OUTPOST_X && gy === this.OUTPOST_Y;
+  },
+
   getZoneDangerInfo(gx, gy) {
-    if (gx === 0 && gy === 0) {
-      return { tier: 0, label: "NASTYA'S HOLDOUT (安全區 Outpost)", color: "#8599a6", badge: "SAFE ZONE" };
+    const sec = this.SECTORS[`${gx},${gy}`];
+    if (sec) {
+      return {
+        tier: sec.tier,
+        label: sec.isOutpost ? sec.name : `${sec.name} [${gx},${gy}]`,
+        shortName: sec.name,
+        roads: sec.roads,
+        landmarks: sec.landmarks,
+        color: sec.color,
+        badge: sec.badge,
+        isOutpost: sec.isOutpost,
+        hasDogPack: sec.hasDogPack,
+      };
     }
-    const t = gx + gy;
-    const hasDogPack = (gx * 3 + gy * 5) % 3 === 0;
-    const dogTag = hasDogPack ? " · 🐕地獄犬出沒" : "";
-    if (t <= 2) return { tier: t, label: `Main St. Suburbs 大街 [${gx},${gy}]`, color: "#6b9e62", badge: `TIER 1 低危${dogTag}` };
-    if (t <= 4) return { tier: t, label: `Commercial Ave 商業大道 [${gx},${gy}]`, color: "#c99b42", badge: `TIER 2 中危${dogTag}` };
-    if (t <= 6) return { tier: t, label: `C-Virus Sector 腐化街區 [${gx},${gy}]`, color: "#d96b27", badge: `TIER 3 高危 · 噴酸屍${dogTag}` };
-    if (t <= 9) return { tier: t, label: `Red Highway 暴君封鎖區 [${gx},${gy}]`, color: "#cc1414", badge: `TIER 4 極危 · 暴君/追擊者` };
-    return { tier: t, label: `Ground Zero 毀滅核心 [${gx},${gy}]`, color: "#a855f7", badge: `TIER 5 死地 · NEMESIS` };
+    return { tier: 1, label: `觀塘街區 [${gx},${gy}]`, color: "#6b9e62", badge: "TIER 1" };
   },
 };
